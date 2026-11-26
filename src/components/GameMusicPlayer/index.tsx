@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import type { Game } from '@/types'
 import { useSteamPresence } from '@/hooks/useSteamPresence'
+import { useFlip } from '@/hooks/useFlip'
 import DynamicIsland from './DynamicIsland'
 import { useLibraryDragScroll } from './useLibraryDragScroll'
 import './index.css'
@@ -377,6 +378,7 @@ export default function GameMusicPlayer({ games: sourceGames }: GameMusicPlayerP
 
   const game = games[currentIndex]
   const libraryDrag = useLibraryDragScroll(playerScale, screenAwake && mode === 'list', game.id)
+  const libraryListRef = useRef<HTMLDivElement | null>(null)
   const isLiked = likedIds.has(game.id)
   const statusTime = formatStatusTime(statusDate)
   const libraryGames = useMemo(
@@ -385,6 +387,8 @@ export default function GameMusicPlayer({ games: sourceGames }: GameMusicPlayerP
       .filter(({ index }) => index !== currentIndex),
     [currentIndex, games],
   )
+  // Picking a game takes its row out and puts the previous one back; the rest slide over.
+  const captureLibrary = useFlip(libraryListRef, libraryGames.map(({ item }) => item.id).join())
   const totalGameHours = useMemo(
     () => games.reduce((total, item) => total + item.playtimeHours, 0),
     [games],
@@ -492,14 +496,17 @@ export default function GameMusicPlayer({ games: sourceGames }: GameMusicPlayerP
     // Keyboard activation has no pointer gesture and must still work after a drag.
     if (libraryDrag.shouldSuppressClick(event)) return
     libraryDrag.stopMomentum()
+    captureLibrary()
     setCurrentIndex(index)
   }
 
   function nextGame() {
+    captureLibrary()
     setCurrentIndex((index) => (index + 1) % games.length)
   }
 
   function prevGame() {
+    captureLibrary()
     setCurrentIndex((index) => (index - 1 + games.length) % games.length)
   }
 
@@ -632,6 +639,7 @@ export default function GameMusicPlayer({ games: sourceGames }: GameMusicPlayerP
               </div>
 
               <div
+                ref={libraryListRef}
                 className="game-library-list"
                 {...libraryDrag.handlers}
                 onDragStart={(event) => event.preventDefault()}
@@ -639,6 +647,7 @@ export default function GameMusicPlayer({ games: sourceGames }: GameMusicPlayerP
                 {libraryGames.map(({ item, index }) => (
                   <button
                     key={item.id}
+                    data-flip-key={item.id}
                     type="button"
                     className="game-library-row"
                     onClick={(event) => selectGame(index, event)}

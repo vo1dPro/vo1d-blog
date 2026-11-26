@@ -8,6 +8,7 @@ import {
 } from 'react'
 import { ArrowDownUp, Check, ChevronDown, Search, X } from 'lucide-react'
 import type { Book } from '@/types'
+import { useFlip } from '@/hooks/useFlip'
 import BookReaderDialog from '../BookReaderDialog'
 import './index.css'
 
@@ -68,6 +69,9 @@ export default function BookLibrary({ books }: BookLibraryProps) {
   const sortControlRef = useRef<HTMLDivElement>(null)
   const sortTriggerRef = useRef<HTMLButtonElement>(null)
   const sortOptionRefs = useRef<Array<HTMLButtonElement | null>>([])
+  const sidebarListRef = useRef<HTMLUListElement>(null)
+  const gridRef = useRef<HTMLDivElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
 
   const sortedBooks = useMemo(
     () => [...books].sort((a, b) => compareBooks(a, b, sortMode)),
@@ -82,6 +86,15 @@ export default function BookLibrary({ books }: BookLibraryProps) {
         )
       : sortedBooks
   }, [query, sortedBooks])
+
+  // Sorting and searching move the books to their new places instead of jumping.
+  const captureGrid = useFlip(gridRef, visibleBooks.map(book => book.id).join(), contentRef)
+  const captureSidebar = useFlip(sidebarListRef, sortedBooks.map(book => book.id).join())
+
+  function updateQuery(nextQuery: string) {
+    captureGrid()
+    setQuery(nextQuery)
+  }
 
   useEffect(() => {
     if (!sortOpen) {
@@ -117,6 +130,10 @@ export default function BookLibrary({ books }: BookLibraryProps) {
   }, [sortMode, sortOpen])
 
   function selectSortMode(nextSortMode: BookSortMode) {
+    if (nextSortMode !== sortMode) {
+      captureGrid()
+      captureSidebar()
+    }
     setSortMode(nextSortMode)
     setSortOpen(false)
     sortTriggerRef.current?.focus()
@@ -160,9 +177,9 @@ export default function BookLibrary({ books }: BookLibraryProps) {
           <span>book</span>
         </div>
 
-        <ul className="book-library__sort-list">
+        <ul className="book-library__sort-list" ref={sidebarListRef}>
           {sortedBooks.map((book) => (
-            <li className="book-library__sort-item" key={book.id}>
+            <li className="book-library__sort-item" key={book.id} data-flip-key={book.id}>
               <button
                 type="button"
                 className="book-library__sort-button"
@@ -254,10 +271,10 @@ export default function BookLibrary({ books }: BookLibraryProps) {
                 type="search"
                 value={query}
                 placeholder="搜索"
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={(event) => updateQuery(event.target.value)}
               />
               {query && (
-                <button type="button" onClick={() => setQuery('')} aria-label="清空搜索">
+                <button type="button" onClick={() => updateQuery('')} aria-label="清空搜索">
                   <X size={14} strokeWidth={2} aria-hidden="true" />
                 </button>
               )}
@@ -265,9 +282,9 @@ export default function BookLibrary({ books }: BookLibraryProps) {
           </div>
         </header>
 
-        <div className="book-library__content">
+        <div className="book-library__content" ref={contentRef}>
           {visibleBooks.length > 0 ? (
-            <div className="book-library__grid">
+            <div className="book-library__grid" ref={gridRef}>
               {visibleBooks.map((book) => {
                 const progress = normalizeProgress(book.progress)
 

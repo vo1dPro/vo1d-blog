@@ -1,6 +1,7 @@
 import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { gsap } from 'gsap';
 import { SocialIconLink } from '@/components/SocialIconLink';
+import { lockPageScroll } from '@/lib/scroll-lock';
 import './index.css';
 
 interface StaggeredMenuItem {
@@ -71,7 +72,6 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
   const textCycleAnimRef = useRef<gsap.core.Tween | null>(null);
   const colorTweenRef = useRef<gsap.core.Tween | null>(null);
   const toggleBtnRef = useRef<HTMLButtonElement>(null);
-  const busyRef = useRef(false);
   const itemEntranceTweenRef = useRef<gsap.core.Tween | null>(null);
 
   useLayoutEffect(() => {
@@ -122,23 +122,27 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
     const socialLinks = Array.from(panel.querySelectorAll('.sm-socials-link'));
 
     const offscreen = position === 'left' ? -100 : 100;
-    const layerStates = layers.map(el => ({ el, start: offscreen }));
-    const panelStart = offscreen;
+    // Reopening while the close is still running continues from where everything
+    // is now. Only a fully closed menu resets its contents to the hidden start.
+    const fullyClosed = Math.abs(Number(gsap.getProperty(panel, 'xPercent')) - offscreen) < 0.5;
+    const layerStagger = fullyClosed ? 0.07 : 0;
 
-    if (itemEls.length) gsap.set(itemEls, { yPercent: 140, rotate: 10 });
-    if (numberEls.length) gsap.set(numberEls, { '--sm-num-opacity': 0 });
-    if (socialTitle) gsap.set(socialTitle, { opacity: 0 });
-    if (socialLinks.length) gsap.set(socialLinks, { y: 25, opacity: 0 });
+    if (fullyClosed) {
+      if (itemEls.length) gsap.set(itemEls, { yPercent: 140, rotate: 10 });
+      if (numberEls.length) gsap.set(numberEls, { '--sm-num-opacity': 0 });
+      if (socialTitle) gsap.set(socialTitle, { opacity: 0 });
+      if (socialLinks.length) gsap.set(socialLinks, { y: 25, opacity: 0 });
+    }
 
     const tl = gsap.timeline({ paused: true });
 
-    layerStates.forEach((ls, i) => {
-      tl.fromTo(ls.el, { xPercent: ls.start }, { xPercent: 0, duration: 0.5, ease: 'power4.out' }, i * 0.07);
+    layers.forEach((el, i) => {
+      tl.to(el, { xPercent: 0, duration: 0.5, ease: 'power4.out' }, i * layerStagger);
     });
-    const lastTime = layerStates.length ? (layerStates.length - 1) * 0.07 : 0;
-    const panelInsertTime = lastTime + (layerStates.length ? 0.08 : 0);
+    const lastTime = layers.length ? (layers.length - 1) * layerStagger : 0;
+    const panelInsertTime = fullyClosed ? lastTime + (layers.length ? 0.08 : 0) : 0;
     const panelDuration = 0.65;
-    tl.fromTo(panel, { xPercent: panelStart }, { xPercent: 0, duration: panelDuration, ease: 'power4.out' }, panelInsertTime);
+    tl.to(panel, { xPercent: 0, duration: panelDuration, ease: 'power4.out' }, panelInsertTime);
 
     if (itemEls.length) {
       const itemsStart = panelInsertTime + panelDuration * 0.15;
@@ -165,15 +169,7 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
   }, [position]);
 
   const playOpen = useCallback(() => {
-    if (busyRef.current) return;
-    busyRef.current = true;
-    const tl = buildOpenTimeline();
-    if (tl) {
-      tl.eventCallback('onComplete', () => { busyRef.current = false; });
-      tl.play(0);
-    } else {
-      busyRef.current = false;
-    }
+    buildOpenTimeline()?.play(0);
   }, [buildOpenTimeline]);
 
   const playClose = useCallback(() => {
@@ -199,7 +195,6 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
         const socialLinks = Array.from(panel.querySelectorAll('.sm-socials-link'));
         if (socialTitle) gsap.set(socialTitle, { opacity: 0 });
         if (socialLinks.length) gsap.set(socialLinks, { y: 25, opacity: 0 });
-        busyRef.current = false;
       }
     });
   }, [position]);
@@ -284,6 +279,23 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
     }
   }, [playClose, animateIcon, animateColor, animateText, onMenuClose]);
 
+  // While open the menu owns the page: the document behind stays put and Escape closes it.
+  React.useEffect(() => {
+    if (!open) return;
+    const unlockScroll = lockPageScroll();
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      closeMenu();
+      toggleBtnRef.current?.focus();
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('keydown', closeOnEscape);
+      unlockScroll();
+    };
+  }, [open, closeMenu]);
+
   React.useEffect(() => {
     if (!closeOnClickAway || !open) return;
     const handleClickOutside = (event: MouseEvent) => {
@@ -353,7 +365,7 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
         </div>
       </header>
 
-      <aside id="staggered-menu-panel" ref={panelRef} className="staggered-menu-panel" aria-hidden={!open}>
+      <aside id="staggered-menu-panel" ref={panelRef} className="staggered-menu-panel" aria-hidden={!open} data-lenis-prevent>
         <div className="sm-panel-inner">
           <ul className="sm-panel-list" role="list" data-numbering={displayItemNumbering || undefined}>
             {items && items.length ? (

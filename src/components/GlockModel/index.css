@@ -4,7 +4,8 @@
   height: clamp(300px, 30vw, 400px);
   user-select: none;
   touch-action: none;
-  cursor: none;
+  /* Draggable; hidden globally only while the custom cursor renders. */
+  cursor: grab;
   transform-origin: 52% 58%;
   pointer-events: auto;
   will-change: transform, opacity, filter;
@@ -39,7 +40,7 @@
 }
 
 .glock-model-stage.is-rotating {
-  cursor: none;
+  cursor: grabbing;
 }
 
 .glock-model-stage.has-model-error {

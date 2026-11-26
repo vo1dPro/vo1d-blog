@@ -37,7 +37,8 @@ function App() {
 
   return (
     <OpeningSequence>
-      <div className="relative isolate min-h-screen bg-background cursor-none">
+      {/* The native cursor is hidden only while SmoothCursor renders (see index.css). */}
+      <div className="relative isolate min-h-screen bg-background">
         <SmoothScroll />
         <SmoothCursor />
 

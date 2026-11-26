@@ -64,6 +64,15 @@ html:has([data-cursor-mode]) *::after {
   cursor: none !important;
 }
 
+/* Tailwind v4 resets buttons to the arrow cursor; clickable controls keep the hand
+   whenever the native cursor is visible (touch, reduced motion). */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+}
+
 body {
   margin: 0;
   background: var(--background);

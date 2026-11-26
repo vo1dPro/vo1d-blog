@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { animate } from 'motion'
 import type { Book } from '@/types'
 import BookPages from './BookPages'
+import { lockPageScroll } from '@/lib/scroll-lock'
 import './index.css'
 
 interface BookReaderDialogProps {
@@ -13,6 +14,11 @@ interface BookReaderDialogProps {
 }
 
 const STRIPS = 32
+// Each phase below is already smoothstepped; the overall curve only softens the
+// start and lands gently, so the cover lift, page turn and reveal stay in proportion.
+const OPEN_DURATION = 0.95
+const CLOSE_DURATION = 0.55
+const BOOK_EASE = [0.4, 0, 0.2, 1] as const
 const LEAVES = [0, 1, 2]
 const clamp = (value: number) => Math.min(1, Math.max(0, value))
 const smooth = (value: number) => { const t = clamp(value); return t * t * (3 - 2 * t) }
@@ -42,11 +48,6 @@ export default function BookReaderDialog({ book, trigger, sourceCover, onClosed 
     const leaves = Array.from(scene.querySelectorAll<HTMLElement>('.book-reader__leaf'))
       .map(leaf => Array.from(leaf.children) as HTMLElement[])
     const scrim = dialog.querySelector<HTMLElement>('.book-reader__scrim')!
-    const body = document.body
-    const scrollY = window.scrollY
-    const oldStyles = { position: body.style.position, top: body.style.top, width: body.style.width, overflow: body.style.overflow, paddingRight: body.style.paddingRight }
-    const scrollbar = window.innerWidth - document.documentElement.clientWidth
-    const padding = parseFloat(getComputedStyle(body).paddingRight) || 0
     const reduced = matchMedia('(prefers-reduced-motion: reduce)')
     let progress = 0
     let closing = false
@@ -54,13 +55,9 @@ export default function BookReaderDialog({ book, trigger, sourceCover, onClosed 
     let playback: ReturnType<typeof animate> | undefined
     let origin = coverBounds(sourceCover)
 
+    const unlockScroll = lockPageScroll()
     dialog.showModal()
     dialog.focus({ preventScroll: true })
-    body.style.position = 'fixed'
-    body.style.top = `-${scrollY}px`
-    body.style.width = '100%'
-    body.style.overflow = 'hidden'
-    if (scrollbar > 0) body.style.paddingRight = `${padding + scrollbar}px`
 
     const paint = (value: number) => {
       progress = value
@@ -124,7 +121,8 @@ export default function BookReaderDialog({ book, trigger, sourceCover, onClosed 
       origin = coverBounds(sourceCover)
       content.inert = true
       dialog.focus({ preventScroll: true })
-      playback = animate(progress, 0, { duration: reduced.matches ? 0.01 : Math.max(0.12, progress * 1.05), ease: 'linear', onUpdate: paint, onComplete: finish })
+      // Dismissal runs the same choreography backwards, faster than the opening.
+      playback = animate(progress, 0, { duration: reduced.matches ? 0.01 : Math.max(0.12, progress * CLOSE_DURATION), ease: BOOK_EASE, onUpdate: paint, onComplete: finish })
     }
     function resize() { origin = coverBounds(sourceCover); paint(progress) }
     function reduceMotionChanged() {
@@ -134,7 +132,7 @@ export default function BookReaderDialog({ book, trigger, sourceCover, onClosed 
     }
 
     paint(reduced.matches ? 1 : 0)
-    if (!reduced.matches) playback = animate(0, 1, { duration: 1.45, ease: 'linear', onUpdate: paint })
+    if (!reduced.matches) playback = animate(0, 1, { duration: OPEN_DURATION, ease: BOOK_EASE, onUpdate: paint })
     window.addEventListener('resize', resize)
     reduced.addEventListener('change', reduceMotionChanged)
 
@@ -145,12 +143,7 @@ export default function BookReaderDialog({ book, trigger, sourceCover, onClosed 
       window.removeEventListener('resize', resize)
       reduced.removeEventListener('change', reduceMotionChanged)
       dialog.close()
-      Object.assign(body.style, oldStyles)
-      const html = document.documentElement
-      const behavior = html.style.scrollBehavior
-      html.style.scrollBehavior = 'auto'
-      window.scrollTo(0, scrollY)
-      html.style.scrollBehavior = behavior
+      unlockScroll()
       if (trigger.isConnected) trigger.focus({ preventScroll: true })
     }
   }, [book.id, sourceCover, trigger, onClosed])

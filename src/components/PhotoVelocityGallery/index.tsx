@@ -82,6 +82,7 @@ function PhotoGallery({ photos }: { photos: Photo[] }) {
   const [selectedPhoto, setSelectedPhoto] = useState<Photo | null>(null)
   const [isDialogPresent, setIsDialogPresent] = useState(false)
   const returnFocusRef = useRef<HTMLElement | null>(null)
+  const [origin, setOrigin] = useState<HTMLElement | null>(null)
 
   const handleSelect = useCallback((photo: Photo, trigger: HTMLButtonElement) => {
     const gallery = document.getElementById('photo-gallery')
@@ -94,6 +95,7 @@ function PhotoGallery({ photos }: { photos: Photo[] }) {
       ? canonicalTrigger
       : gallery ?? trigger
     setIsDialogPresent(true)
+    setOrigin(trigger)
     setSelectedPhoto(photo)
   }, [])
 
@@ -146,6 +148,7 @@ function PhotoGallery({ photos }: { photos: Photo[] }) {
 
       <PhotoDetailDialog
         photo={selectedPhoto}
+        origin={origin}
         onClose={handleClose}
         onExitComplete={handleDialogExitComplete}
         returnFocusRef={returnFocusRef}

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import type { Creation } from '@/services/creations/model'
 import { CreationContent, CreationActions } from './Card'
+import { lockPageScroll } from '@/lib/scroll-lock'
 
 // Shared layout follows Motion Primitives' Morphing Dialog pattern.
 // Keep the native modal for top-layer rendering, inert background and Escape.
@@ -27,31 +28,15 @@ export default function CreationDialog({ post, trigger, onClosed }: {
   useLayoutEffect(() => {
     const dialog = dialogRef.current
     if (!dialog) return
-    const body = document.body
-    const root = document.documentElement
-    const old = { overflow: body.style.overflow, paddingRight: body.style.paddingRight }
-    const oldRootOverflow = root.style.overflow
-    const oldLock = root.getAttribute('data-page-scroll-locked')
-    const gap = window.innerWidth - document.documentElement.clientWidth
-    const padding = parseFloat(getComputedStyle(body).paddingRight) || 0
-    // Keep the document in normal flow: fixing body resets scrollY and invalidates
-    // both Motion's shared-layout measurements and the smooth-scroll position.
-    root.setAttribute('data-page-scroll-locked', '')
-    window.dispatchEvent(new Event('page-scroll-lock-change'))
-    root.style.overflow = 'hidden'
-    body.style.overflow = 'hidden'
-    if (gap > 0) body.style.paddingRight = `${padding + gap}px`
+    // The document stays in normal flow, so Motion's shared-layout measurements hold.
+    const unlockScroll = lockPageScroll()
     // `open` makes the first layout measurement available before promotion.
     dialog.removeAttribute('open')
     dialog.showModal()
     contentRef.current?.focus({ preventScroll: true })
     return () => {
       dialog.close()
-      Object.assign(body.style, old)
-      root.style.overflow = oldRootOverflow
-      if (oldLock === null) root.removeAttribute('data-page-scroll-locked')
-      else root.setAttribute('data-page-scroll-locked', oldLock)
-      window.dispatchEvent(new Event('page-scroll-lock-change'))
+      unlockScroll()
       // Let the feed remeasure its clipped/inert cards after the modal exits.
       requestAnimationFrame(() => {
         if (dialog.isConnected || !trigger.isConnected) return

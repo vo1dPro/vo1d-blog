@@ -13,6 +13,7 @@ import QueryContent from './components/QueryContent'
 import OpeningSequence from './components/OpeningSequence'
 import NotFoundPage from './components/NotFoundPage'
 import CornerLogo from './components/CornerLogo'
+import { SocialLinkPreviewHost } from './components/SocialLinkPreview'
 
 const menuItems = [
   { label: 'Home', ariaLabel: 'Go to home page', link: '/#home' },
@@ -41,6 +42,7 @@ function App() {
       <div className="relative isolate min-h-screen bg-background">
         <SmoothScroll />
         <SmoothCursor />
+        <SocialLinkPreviewHost />
 
         <div className="theme-toggle-shell fixed top-5 left-5 z-[60] flex items-center gap-2">
           <AnimatedThemeToggler className="!text-white hover:!bg-white/10" />

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { FocusEvent, PointerEvent, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { AnimatePresence, motion, useMotionValue, useReducedMotion, useSpring } from 'motion/react'
+import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion } from 'motion/react'
 
 const PREVIEW_WIDTH = 224
 const PREVIEW_HEIGHT = 140
@@ -11,20 +11,75 @@ const PREVIEW_GAP = 12
 const VIEWPORT_MARGIN = 12
 const OPEN_DELAY = 80
 const CLOSE_DELAY = 140
+// Coming back right after a preview closed reopens it without the hover delay.
+const WARM_WINDOW = 300
 
-type PreviewPlacement = 'top' | 'bottom'
+// The project's shared morph spring: settles without overshoot.
+const SLIDE = { type: 'spring', stiffness: 320, damping: 34 } as const
+const APPEAR = { type: 'spring', bounce: 0, duration: 0.24 } as const
+const DISAPPEAR = { duration: 0.14, ease: [0.4, 0, 1, 1] as [number, number, number, number] }
 
-type PreviewPosition = {
-  left: number
-  top: number
-  placement: PreviewPlacement
+type Target = { href: string; name: string; anchor: HTMLAnchorElement }
+type Placement = 'top' | 'bottom'
+
+/*
+ * One preview is shared by every social icon on the page. Moving between icons
+ * slides it across instead of closing one and opening another.
+ */
+let current: Target | null = null
+let previewElement: HTMLElement | null = null
+let openTimer: ReturnType<typeof setTimeout> | null = null
+let closeTimer: ReturnType<typeof setTimeout> | null = null
+let closedAt = 0
+const listeners = new Set<() => void>()
+const failedImages = new Set<string>()
+
+function setTarget(next: Target | null) {
+  if (current === next) return
+  if (!next && current) closedAt = performance.now()
+  current = next
+  listeners.forEach(listener => listener())
 }
 
-type SocialLinkPreviewProps = {
-  children: ReactNode
-  className?: string
-  href: string
-  name: string
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+
+function clearOpenTimer() {
+  if (openTimer !== null) clearTimeout(openTimer)
+  openTimer = null
+}
+
+function keepPreview() {
+  if (closeTimer !== null) clearTimeout(closeTimer)
+  closeTimer = null
+}
+
+function showPreview(target: Target, delay = OPEN_DELAY) {
+  keepPreview()
+  clearOpenTimer()
+  if (current || delay === 0 || performance.now() - closedAt < WARM_WINDOW) {
+    setTarget(target)
+    return
+  }
+  openTimer = setTimeout(() => {
+    openTimer = null
+    setTarget(target)
+  }, delay)
+}
+
+function hidePreview() {
+  clearOpenTimer()
+  keepPreview()
+  closeTimer = setTimeout(() => {
+    closeTimer = null
+    setTarget(null)
+  }, CLOSE_DELAY)
+}
+
+function isInside(element: Element | null | undefined, target: EventTarget | null) {
+  return target instanceof Node && Boolean(element?.contains(target))
 }
 
 function getPreviewImageUrl(url: string) {
@@ -43,224 +98,189 @@ function getPreviewImageUrl(url: string) {
   return `https://api.microlink.io/?${params.toString()}`
 }
 
-function isInside(element: HTMLElement | null, target: EventTarget | null) {
-  return target instanceof Node && element?.contains(target)
+function placeBeside(anchor: HTMLElement) {
+  const rect = anchor.getBoundingClientRect()
+  const placement: Placement = rect.top - PREVIEW_GAP >= PREVIEW_HEIGHT + VIEWPORT_MARGIN ? 'top' : 'bottom'
+  const desiredLeft = rect.left + rect.width / 2 - PREVIEW_WIDTH / 2
+  const maxLeft = Math.max(VIEWPORT_MARGIN, window.innerWidth - PREVIEW_WIDTH - VIEWPORT_MARGIN)
+  const maxTop = Math.max(VIEWPORT_MARGIN, window.innerHeight - PREVIEW_HEIGHT - VIEWPORT_MARGIN)
+  return {
+    placement,
+    left: Math.min(Math.max(desiredLeft, VIEWPORT_MARGIN), maxLeft),
+    top: placement === 'top'
+      ? Math.max(VIEWPORT_MARGIN, rect.top - PREVIEW_HEIGHT - PREVIEW_GAP)
+      : Math.min(maxTop, rect.bottom + PREVIEW_GAP),
+  }
+}
+
+type SocialLinkPreviewProps = {
+  children: ReactNode
+  className?: string
+  href: string
+  name: string
 }
 
 export function SocialLinkPreview({ children, className, href, name }: SocialLinkPreviewProps) {
   const anchorRef = useRef<HTMLAnchorElement>(null)
-  const previewRef = useRef<HTMLAnchorElement>(null)
-  const openTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [isOpen, setIsOpen] = useState(false)
-  const [imageFailed, setImageFailed] = useState(false)
-  const [position, setPosition] = useState<PreviewPosition>({
-    left: VIEWPORT_MARGIN,
-    top: VIEWPORT_MARGIN,
-    placement: 'bottom',
-  })
-  const prefersReducedMotion = useReducedMotion()
-  const pointerOffset = useMotionValue(0)
-  const previewOffsetX = useSpring(pointerOffset, { stiffness: 160, damping: 18 })
-  const imageUrl = useMemo(() => getPreviewImageUrl(href), [href])
 
-  const clearOpenTimer = useCallback(() => {
-    if (openTimerRef.current !== null) {
-      clearTimeout(openTimerRef.current)
-      openTimerRef.current = null
-    }
-  }, [])
+  const target = useCallback(
+    (): Target | null => anchorRef.current && { href, name, anchor: anchorRef.current },
+    [href, name],
+  )
 
-  const clearCloseTimer = useCallback(() => {
-    if (closeTimerRef.current !== null) {
-      clearTimeout(closeTimerRef.current)
-      closeTimerRef.current = null
-    }
-  }, [])
-
-  const updatePosition = useCallback(() => {
-    const rect = anchorRef.current?.getBoundingClientRect()
-    if (!rect) return
-
-    const hasRoomAbove = rect.top - PREVIEW_GAP >= PREVIEW_HEIGHT + VIEWPORT_MARGIN
-    const placement: PreviewPlacement = hasRoomAbove ? 'top' : 'bottom'
-    const desiredLeft = rect.left + rect.width / 2 - PREVIEW_WIDTH / 2
-    const maxLeft = Math.max(VIEWPORT_MARGIN, window.innerWidth - PREVIEW_WIDTH - VIEWPORT_MARGIN)
-    const maxTop = Math.max(VIEWPORT_MARGIN, window.innerHeight - PREVIEW_HEIGHT - VIEWPORT_MARGIN)
-
-    setPosition({
-      left: Math.min(Math.max(desiredLeft, VIEWPORT_MARGIN), maxLeft),
-      top:
-        placement === 'top'
-          ? Math.max(VIEWPORT_MARGIN, rect.top - PREVIEW_HEIGHT - PREVIEW_GAP)
-          : Math.min(maxTop, rect.bottom + PREVIEW_GAP),
-      placement,
-    })
-  }, [])
-
-  const openPreview = useCallback(
-    (delay = OPEN_DELAY) => {
-      clearCloseTimer()
+  // An icon that unmounts (the menu closing, say) takes its preview with it.
+  useEffect(() => () => {
+    if (current && current.anchor === anchorRef.current) {
       clearOpenTimer()
-      updatePosition()
-
-      if (isOpen || delay === 0) {
-        setIsOpen(true)
-        return
-      }
-
-      openTimerRef.current = setTimeout(() => {
-        updatePosition()
-        setIsOpen(true)
-        openTimerRef.current = null
-      }, delay)
-    },
-    [clearCloseTimer, clearOpenTimer, isOpen, updatePosition],
-  )
-
-  const closePreview = useCallback(() => {
-    clearOpenTimer()
-    clearCloseTimer()
-    closeTimerRef.current = setTimeout(() => {
-      setIsOpen(false)
-      closeTimerRef.current = null
-    }, CLOSE_DELAY)
-  }, [clearCloseTimer, clearOpenTimer])
-
-  const updatePointerOffset = useCallback(
-    (event: PointerEvent<HTMLAnchorElement>) => {
-      const rect = event.currentTarget.getBoundingClientRect()
-      const offsetFromCenter = (event.clientX - rect.left - rect.width / 2) * 0.45
-      pointerOffset.set(Math.max(-12, Math.min(12, offsetFromCenter)))
-    },
-    [pointerOffset],
-  )
-
-  const handleAnchorPointerEnter = useCallback(
-    (event: PointerEvent<HTMLAnchorElement>) => {
-      if (event.pointerType === 'touch') return
-      updatePointerOffset(event)
-      openPreview()
-    },
-    [openPreview, updatePointerOffset],
-  )
-
-  const handleAnchorPointerLeave = useCallback(() => {
-    closePreview()
-  }, [closePreview])
-
-  const handleAnchorFocus = useCallback(() => {
-    openPreview(0)
-  }, [openPreview])
-
-  const handleAnchorBlur = useCallback(
-    (event: FocusEvent<HTMLAnchorElement>) => {
-      if (!isInside(previewRef.current, event.relatedTarget)) {
-        closePreview()
-      }
-    },
-    [closePreview],
-  )
-
-  const handlePreviewPointerEnter = useCallback(() => {
-    clearCloseTimer()
-  }, [clearCloseTimer])
-
-  const handlePreviewBlur = useCallback(
-    (event: FocusEvent<HTMLAnchorElement>) => {
-      if (!isInside(anchorRef.current, event.relatedTarget)) {
-        closePreview()
-      }
-    },
-    [closePreview],
-  )
-
-  useEffect(() => {
-    return () => {
-      clearOpenTimer()
-      clearCloseTimer()
+      keepPreview()
+      setTarget(null)
     }
-  }, [clearCloseTimer, clearOpenTimer])
+  }, [])
 
-  useEffect(() => {
-    if (!isOpen) return
+  return (
+    <a
+      ref={anchorRef}
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={name}
+      className={className}
+      onPointerEnter={(event: PointerEvent<HTMLAnchorElement>) => {
+        if (event.pointerType === 'touch') return
+        const next = target()
+        if (next) showPreview(next)
+      }}
+      onPointerLeave={hidePreview}
+      onFocus={() => {
+        const next = target()
+        if (next) showPreview(next, 0)
+      }}
+      onBlur={(event: FocusEvent<HTMLAnchorElement>) => {
+        if (!isInside(previewElement, event.relatedTarget)) hidePreview()
+      }}
+    >
+      {children}
+    </a>
+  )
+}
 
-    const handleViewportChange = () => updatePosition()
-    window.addEventListener('resize', handleViewportChange)
-    window.addEventListener('scroll', handleViewportChange, true)
-
-    return () => {
-      window.removeEventListener('resize', handleViewportChange)
-      window.removeEventListener('scroll', handleViewportChange, true)
-    }
-  }, [isOpen, updatePosition])
-
-  const verticalOffset = position.placement === 'top' ? 14 : -14
-  const initialAnimation = prefersReducedMotion ? false : { opacity: 0, y: verticalOffset, scale: 0.88 }
-  const exitAnimation = prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: verticalOffset, scale: 0.88 }
+function PreviewPage({ href, name }: { href: string; name: string }) {
+  const [loaded, setLoaded] = useState(false)
+  const [failed, setFailed] = useState(() => failedImages.has(href))
 
   return (
     <>
-      <a
-        ref={anchorRef}
-        href={href}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={name}
-        title={name}
-        className={className}
-        onPointerEnter={handleAnchorPointerEnter}
-        onPointerMove={updatePointerOffset}
-        onPointerLeave={handleAnchorPointerLeave}
-        onFocus={handleAnchorFocus}
-        onBlur={handleAnchorBlur}
-      >
-        {children}
-      </a>
-
-      {typeof document !== 'undefined'
-        ? createPortal(
-            <AnimatePresence>
-              {isOpen && (
-                <motion.a
-                  ref={previewRef}
-                  href={href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={`打开 ${name} 主页预览`}
-                  className="social-link-preview"
-                  style={{ left: position.left, top: position.top, x: previewOffsetX }}
-                  initial={initialAnimation}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={exitAnimation}
-                  transition={{ type: 'spring', stiffness: 260, damping: 20 }}
-                  onPointerEnter={handlePreviewPointerEnter}
-                  onPointerLeave={closePreview}
-                  onFocus={handlePreviewPointerEnter}
-                  onBlur={handlePreviewBlur}
-                >
-                  <span className="social-link-preview__media">
-                    <span className="social-link-preview__fallback" aria-hidden="true">
-                      <strong>{name}</strong>
-                      <small>Open profile</small>
-                    </span>
-                    {!imageFailed && (
-                      <img
-                        src={imageUrl}
-                        width={PREVIEW_WIDTH}
-                        height={PREVIEW_HEIGHT}
-                        alt=""
-                        className="social-link-preview__image"
-                        onError={() => setImageFailed(true)}
-                      />
-                    )}
-                  </span>
-                </motion.a>
-              )}
-            </AnimatePresence>,
-            document.body,
-          )
-        : null}
+      <span className="social-link-preview__fallback" aria-hidden="true">
+        <strong>{name}</strong>
+        <small>Open profile</small>
+      </span>
+      {!failed && (
+        <img
+          src={getPreviewImageUrl(href)}
+          width={PREVIEW_WIDTH}
+          height={PREVIEW_HEIGHT}
+          alt=""
+          className="social-link-preview__image"
+          data-loaded={loaded || undefined}
+          onLoad={() => setLoaded(true)}
+          onError={() => {
+            failedImages.add(href)
+            setFailed(true)
+          }}
+        />
+      )}
     </>
+  )
+}
+
+/** Renders the shared preview. Mount once. */
+export function SocialLinkPreviewHost() {
+  const target = useSyncExternalStore(subscribe, () => current, () => null)
+  const reducedMotion = useReducedMotion()
+  const x = useMotionValue(0)
+  const y = useMotionValue(0)
+  const [placement, setPlacement] = useState<Placement>('top')
+  const shownRef = useRef(false)
+
+  const place = useCallback((slide: boolean) => {
+    if (!current) return
+    const next = placeBeside(current.anchor)
+    setPlacement(next.placement)
+    if (slide) {
+      animate(x, next.left, SLIDE)
+      animate(y, next.top, SLIDE)
+    } else {
+      x.jump(next.left)
+      y.jump(next.top)
+    }
+  }, [x, y])
+
+  useLayoutEffect(() => {
+    if (!target) {
+      shownRef.current = false
+      return
+    }
+    // A preview that is already showing slides to the new icon.
+    place(shownRef.current && !reducedMotion)
+    shownRef.current = true
+  }, [place, reducedMotion, target])
+
+  useEffect(() => {
+    if (!target) return
+    const follow = () => place(false)
+    window.addEventListener('resize', follow)
+    window.addEventListener('scroll', follow, true)
+    return () => {
+      window.removeEventListener('resize', follow)
+      window.removeEventListener('scroll', follow, true)
+    }
+  }, [place, target])
+
+  if (typeof document === 'undefined') return null
+
+  const offset = placement === 'top' ? 8 : -8
+
+  return createPortal(
+    <AnimatePresence>
+      {target && (
+        <motion.div key="social-link-preview" className="social-link-preview-position" style={{ x, y }}>
+          <motion.a
+            ref={(element: HTMLAnchorElement | null) => { previewElement = element }}
+            href={target.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`打开 ${target.name} 主页预览`}
+            className="social-link-preview"
+            style={{ transformOrigin: placement === 'top' ? '50% 100%' : '50% 0%' }}
+            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: offset, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={reducedMotion ? { opacity: 0, transition: { duration: 0.12 } } : { opacity: 0, y: offset / 2, scale: 0.97, transition: DISAPPEAR }}
+            transition={reducedMotion ? { duration: 0.15 } : APPEAR}
+            onPointerEnter={keepPreview}
+            onPointerLeave={hidePreview}
+            onFocus={keepPreview}
+            onBlur={(event: FocusEvent<HTMLAnchorElement>) => {
+              if (!isInside(current?.anchor, event.relatedTarget)) hidePreview()
+            }}
+          >
+            <span className="social-link-preview__media">
+              <AnimatePresence initial={false}>
+                <motion.span
+                  key={target.href}
+                  className="social-link-preview__page"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: reducedMotion ? 0 : 0.16 }}
+                >
+                  <PreviewPage href={target.href} name={target.name} />
+                </motion.span>
+              </AnimatePresence>
+            </span>
+          </motion.a>
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body,
   )
 }

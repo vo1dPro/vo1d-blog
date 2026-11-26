@@ -1,9 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 
 import type { Photo } from '@/types'
-import { getPhotos } from '@/services/photos'
-import { usePublicQuery } from '@/hooks/usePublicQuery'
-import QueryContent from '@/components/QueryContent'
 import {
   ScrollVelocityContainer,
   ScrollVelocityRow,
@@ -66,17 +63,8 @@ function isFullyVisibleWithin(element: HTMLElement, container: HTMLElement) {
     && elementRect.bottom <= containerRect.bottom
 }
 
-export default function PhotoVelocityGallery() {
-  const photos = usePublicQuery(getPhotos)
-  if (photos.status !== 'success' || photos.data.length === 0) return <div id="photo-gallery">
-    <QueryContent query={photos} label="photos" isEmpty={items => items.length === 0}>{() => null}</QueryContent>
-  </div>
-  return <QueryContent query={photos} label="photos" isEmpty={items => items.length === 0}>
-    {items => <PhotoGallery photos={items} />}
-  </QueryContent>
-}
-
-function PhotoGallery({ photos }: { photos: Photo[] }) {
+/** `paused` stops the rows while the gallery is collapsed out of view. */
+export default function PhotoVelocityGallery({ photos, paused = false }: { photos: Photo[]; paused?: boolean }) {
   const PHOTOS_ROW_A = photos.filter((_, index) => index % 2 === 0)
   const PHOTOS_ROW_B = photos.filter((_, index) => index % 2 === 1)
   const [selectedPhoto, setSelectedPhoto] = useState<Photo | null>(null)
@@ -121,7 +109,7 @@ function PhotoGallery({ photos }: { photos: Photo[] }) {
             baseVelocity={6}
             direction={1}
             pauseOnHover
-            paused={isDialogPresent}
+            paused={isDialogPresent || paused}
             className="py-2 sm:py-3"
           >
             {PHOTOS_ROW_A.map((photo) => (
@@ -133,7 +121,7 @@ function PhotoGallery({ photos }: { photos: Photo[] }) {
             baseVelocity={6}
             direction={-1}
             pauseOnHover
-            paused={isDialogPresent}
+            paused={isDialogPresent || paused}
             className="py-2 sm:py-3"
           >
             {PHOTOS_ROW_B.map((photo) => (

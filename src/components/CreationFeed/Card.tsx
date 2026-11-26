@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, Play, MessageCircle, Repeat2, Heart, ChartNoAxesColumn, Upload } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Play, MessageCircle, Repeat2, Heart, ChartNoAxesColumn, Upload, Check } from 'lucide-react'
 import type { Creation, CreationAuthor, CreationMedia, CreationPlatform } from '@/services/creations/model'
 import { creationPlatforms } from '@/services/creations/model'
 
@@ -191,9 +191,19 @@ export function CreationContent({ post, expanded = false }: { post: Creation; ex
   </div>
 }
 
+const COPIED_FOR = 1600
+
 export function CreationActions({ post }: { post: Creation }) {
-  const [status, setStatus] = useState('')
+  // Feedback floats over the card and never changes its height, so the masonry stays put.
+  const [copied, setCopied] = useState(false)
   const [fallback, setFallback] = useState(false)
+  const [announcement, setAnnouncement] = useState('')
+  const copiedTimer = useRef<number | undefined>(undefined)
+  const fallbackInput = useRef<HTMLInputElement>(null)
+  useEffect(() => () => window.clearTimeout(copiedTimer.current), [])
+  useEffect(() => {
+    if (fallback) fallbackInput.current?.select()
+  }, [fallback])
   const format = (value: number) => new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 1 }).format(value)
   const entries = [
     { key: 'replies', label: '评论', Icon: MessageCircle },
@@ -204,12 +214,25 @@ export function CreationActions({ post }: { post: Creation }) {
   async function share() {
     try {
       if (navigator.share) await navigator.share({ url: post.sourceUrl, title: post.author.name })
-      else { await navigator.clipboard.writeText(post.sourceUrl); setStatus('链接已复制') }
+      else {
+        await navigator.clipboard.writeText(post.sourceUrl)
+        setFallback(false)
+        setCopied(true)
+        setAnnouncement('链接已复制')
+        // Repeated copies restart the confirmation instead of stacking it.
+        window.clearTimeout(copiedTimer.current)
+        copiedTimer.current = window.setTimeout(() => { setCopied(false); setAnnouncement('') }, COPIED_FOR)
+      }
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') return
+      setCopied(false)
       setFallback(true)
-      setStatus('可选择下方链接复制')
+      setAnnouncement('无法自动复制，请手动复制链接')
     }
+  }
+  function closeFallback() {
+    setFallback(false)
+    setAnnouncement('')
   }
   return <div className="creation-actions-wrap">
     <div className="creation-actions" aria-label="互动数据">
@@ -226,9 +249,20 @@ export function CreationActions({ post }: { post: Creation }) {
           {displayValue !== 0 && <span>{displayValue === undefined ? '—' : format(displayValue)}</span>}
         </Tag>
       })}
-      <button type="button" className="creation-share" aria-label="分享原文链接" title="分享原文链接" onClick={() => void share()}><Upload size={18} strokeWidth={1.7} /></button>
+      <span className="creation-share-anchor">
+        <button type="button" className="creation-share" aria-label="分享原文链接" title="分享原文链接"
+          data-copied={copied || undefined} onClick={() => void share()}>
+          <Upload className="creation-share-icon" size={18} strokeWidth={1.7} aria-hidden="true" />
+          <Check className="creation-share-icon creation-share-check" size={18} strokeWidth={2.2} aria-hidden="true" />
+        </button>
+        <span className="creation-share-toast" data-visible={copied || undefined} aria-hidden="true">链接已复制</span>
+        {fallback && <span className="creation-share-fallback">
+          <input ref={fallbackInput} aria-label="可复制的原文链接" readOnly value={post.sourceUrl}
+            onFocus={event => event.currentTarget.select()} onBlur={closeFallback}
+            onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeFallback() } }} />
+        </span>}
+      </span>
     </div>
-    {status && <span className="creation-share-status" role="status">{status}</span>}
-    {fallback && <input aria-label="可复制的原文链接" readOnly value={post.sourceUrl} onFocus={event => event.currentTarget.select()} />}
+    <span className="sr-only" role="status">{announcement}</span>
   </div>
 }

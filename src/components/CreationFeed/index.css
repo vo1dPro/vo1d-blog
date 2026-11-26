@@ -92,8 +92,19 @@
 .creation-share { display:grid; place-items:center; flex-shrink:0; border:0; background:transparent; color:inherit; padding:5px; margin:-5px; border-radius:50%; }
 .creation-share:hover { color:#1d9bf0; background:#1d9bf01a; }
 .creation-share:focus-visible { outline:2px solid #1d9bf0; outline-offset:2px; }
-.creation-share-status { display:block; color:#71767b; font-size:12px; margin-top:8px; }
-.creation-actions-wrap input { width:100%; min-width:0; font-size:12px; }
+/* Share feedback floats above the action row; it never changes the card's height. */
+.creation-share-anchor { position:relative; display:grid; flex-shrink:0; }
+.creation-share { grid-template-areas:'icon'; }
+.creation-share-icon { grid-area:icon; transition:opacity 180ms cubic-bezier(.22,1,.36,1), transform 180ms cubic-bezier(.22,1,.36,1); }
+.creation-share-check { color:#1d9bf0; opacity:0; transform:scale(.5); }
+.creation-share[data-copied] .creation-share-icon:not(.creation-share-check) { opacity:0; transform:scale(.5); }
+.creation-share[data-copied] .creation-share-check { opacity:1; transform:none; }
+.creation-share-toast { position:absolute; right:-6px; bottom:calc(100% + 8px); z-index:3; padding:4px 9px; border-radius:999px; background:var(--foreground); color:var(--background); font-size:12px; line-height:18px; white-space:nowrap; pointer-events:none; opacity:0; transform:translateY(4px) scale(.96); transform-origin:bottom right; transition:opacity 140ms ease, transform 140ms ease; }
+.creation-share-toast[data-visible] { opacity:1; transform:none; transition:opacity 180ms cubic-bezier(.22,1,.36,1), transform 180ms cubic-bezier(.22,1,.36,1); }
+.creation-share-fallback { position:absolute; right:-6px; bottom:calc(100% + 8px); z-index:3; width:min(260px,70vw); padding:6px; border:1px solid var(--border); border-radius:10px; background:var(--background); box-shadow:0 8px 24px #0003; animation:creation-share-pop 180ms cubic-bezier(.22,1,.36,1); }
+.creation-share-fallback input { display:block; width:100%; min-width:0; padding:4px 6px; border:0; border-radius:6px; background:var(--muted); color:var(--foreground); font-size:12px; }
+@keyframes creation-share-pop { from { opacity:0; transform:translateY(4px) scale(.96); } }
+@media(prefers-reduced-motion:reduce) { .creation-share-icon,.creation-share-toast,.creation-share-toast[data-visible] { transition:opacity 120ms ease; transform:none !important; } .creation-share-fallback { animation:none; } }
 .creation-loading { height:300px; margin-bottom:24px; border:1px solid var(--border); background:var(--muted); border-radius:12px; }
 .creation-state { padding:64px 20px; text-align:center; font-size:14px; color:var(--muted-foreground); }
 .creation-state button { margin-top:16px; border:1px solid var(--border); border-radius:8px; padding:8px 16px; }

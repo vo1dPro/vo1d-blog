@@ -6,6 +6,7 @@ import { LayoutGroup, motion, useReducedMotion } from 'motion/react'
 import { getCreations } from '@/services/creations'
 import type { Creation } from '@/services/creations/model'
 import { usePublicQuery } from '@/hooks/usePublicQuery'
+import { useHeightTransition } from '@/hooks/useHeightTransition'
 import { CreationContent, CreationActions } from './Card'
 import CreationDialog from './Dialog'
 import CategoryScroller from './CategoryScroller'
@@ -80,15 +81,22 @@ function FeedWindow({ children }: { children: ReactNode }) {
       for (const control of grid.querySelectorAll<HTMLElement>('[inert]')) control.inert = false
     }
   }, [children, limit])
+  // Show More/Less grows or shrinks the window from the height it showed; the bottom
+  // fade rides the moving edge (data-resizing) and only fades once the reveal lands.
+  const captureHeight = useHeightTransition(viewport, limit)
+  const changeLimit = (next: number) => {
+    captureHeight()
+    setLimit(next)
+  }
   return <div className="creation-feed-window">
     <div id="creation-feed-preview" ref={viewport} className={`creation-feed-viewport ${clipped ? 'is-clipped' : ''}`} style={{ maxHeight: limit }}>
       {children}
     </div>
     {(clipped || limit > PREVIEW_HEIGHT) && <div className="creation-feed-controls">
       {clipped && <button ref={moreButton} type="button" className="creation-feed-more" aria-controls="creation-feed-preview"
-        aria-expanded={limit > PREVIEW_HEIGHT} onClick={() => setLimit(value => value + PREVIEW_HEIGHT)}>Show More</button>}
+        aria-expanded={limit > PREVIEW_HEIGHT} onClick={() => changeLimit(limit + PREVIEW_HEIGHT)}>Show More</button>}
       {limit > PREVIEW_HEIGHT && <button type="button" className="creation-feed-less" aria-controls="creation-feed-preview" onClick={() => {
-        setLimit(PREVIEW_HEIGHT)
+        changeLimit(PREVIEW_HEIGHT)
         requestAnimationFrame(() => moreButton.current?.focus({ preventScroll: true }))
         const section = viewport.current?.closest('section')
         if (section && section.getBoundingClientRect().top < 0) scrollToSection(section, { immediate: true })

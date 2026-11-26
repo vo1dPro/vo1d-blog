@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import Lenis from 'lenis'
 import { gsap } from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
+import { handleHashLinkClick, setPageScroller } from '@/lib/scroll-to'
 
 gsap.registerPlugin(ScrollTrigger)
 
@@ -23,6 +24,7 @@ export function SmoothScroll() {
       }
       lenis?.destroy()
       lenis = null
+      setPageScroller(null)
     }
 
     const setupLenis = () => {
@@ -31,7 +33,8 @@ export function SmoothScroll() {
 
       lenis = new Lenis({
         autoRaf: false,
-        anchors: true,
+        // Hash links are handled by scroll-to, which also covers reduced motion and the scroll lock.
+        anchors: false,
         lerp: 0.075,
         smoothWheel: true,
         // Let nested lists scroll locally, then hand scrolling back to the page at their edges.
@@ -39,6 +42,7 @@ export function SmoothScroll() {
         wheelMultiplier: 0.9,
       })
       lenis.on('scroll', ScrollTrigger.update)
+      setPageScroller(lenis)
       syncScrollLock()
 
       ticker = (time: number) => {
@@ -51,11 +55,13 @@ export function SmoothScroll() {
     const refreshScrollTriggers = () => ScrollTrigger.refresh()
 
     setupLenis()
+    document.addEventListener('click', handleHashLinkClick)
     window.addEventListener('page-scroll-lock-change', syncScrollLock)
     reduceMotionQuery.addEventListener('change', setupLenis)
     window.addEventListener('load', refreshScrollTriggers, { once: true })
 
     return () => {
+      document.removeEventListener('click', handleHashLinkClick)
       window.removeEventListener('page-scroll-lock-change', syncScrollLock)
       reduceMotionQuery.removeEventListener('change', setupLenis)
       window.removeEventListener('load', refreshScrollTriggers)

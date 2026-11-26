@@ -19,6 +19,9 @@ interface Props {
 const wrap = (index: number, count: number) =>
   ((index % count) + count) % count;
 
+// Wheel steps arrive in bursts; filter once the burst settles, not on every notch.
+const WHEEL_COMMIT_DELAY = 140;
+
 export default function CategoryScroller({
   categories,
   value,
@@ -49,6 +52,7 @@ export default function CategoryScroller({
   const suppressClick = useRef(false);
   const viewport = useRef<HTMLDivElement>(null);
   const controls = useRef<{ stop: () => void }[]>([]);
+  const commitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const buttons = useRef(new Map<number, HTMLButtonElement>());
 
   useLayoutEffect(() => {
@@ -99,6 +103,7 @@ export default function CategoryScroller({
   }, [horizontal]);
   useEffect(() => () => {
     controls.current.forEach((control) => control.stop());
+    if (commitTimer.current !== null) clearTimeout(commitTimer.current);
   }, []);
 
   const paint = (next: number) => {
@@ -110,11 +115,22 @@ export default function CategoryScroller({
     controls.current = [];
     setImpact({ arrow: 0, text: 0 });
   };
-  const select = (next: number, focus = false, poke = true) => {
+  const select = (next: number, focus = false, poke = true, commitDelay = 0) => {
     interrupt();
     target.current = next;
+    // The feed starts filtering right away; the wheel finishes its turn alongside.
+    if (commitTimer.current !== null) clearTimeout(commitTimer.current);
+    commitTimer.current = null;
+    const id = options[wrap(next, options.length)].id;
+    if (commitDelay > 0) {
+      commitTimer.current = setTimeout(() => {
+        commitTimer.current = null;
+        onChange(id);
+      }, commitDelay);
+    } else {
+      onChange(id);
+    }
     const finish = () => {
-      onChange(options[wrap(next, options.length)].id);
       if (focus) buttons.current.get(next)?.focus({ preventScroll: true });
       if (reducedMotion || !poke) return;
       // The arrow leads; the text reacts after contact, then rebounds.
@@ -185,7 +201,7 @@ export default function CategoryScroller({
           const steps = Math.trunc(wheel.current.amount / 60);
           if (!steps) return;
           wheel.current.amount -= steps * 60;
-          select(target.current + Math.max(-3, Math.min(3, steps)));
+          select(target.current + Math.max(-3, Math.min(3, steps)), false, true, WHEEL_COMMIT_DELAY);
         }}
         onPointerDown={(event) => {
           if (!event.isPrimary || event.button !== 0 || drag.current) return;

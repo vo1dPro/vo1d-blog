@@ -2,6 +2,7 @@ import { useRef, type CSSProperties } from 'react'
 import { useSiteContent } from '@/hooks/site-content-context'
 import { usePixelField } from '@/hooks/usePixelField'
 import QueryContent from '../QueryContent'
+import { scrollToSection } from '@/lib/scroll-to'
 import './index.css'
 
 export default function HeroSection() {
@@ -10,10 +11,6 @@ export default function HeroSection() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const logoRef = useRef<HTMLDivElement>(null)
   const phase = usePixelField({ text: 'VO1D', sectionRef, canvasRef, anchorRef: logoRef })
-
-  function scrollTo(selector: string) {
-    document.querySelector(selector)?.scrollIntoView({ behavior: 'smooth' })
-  }
 
   return (
     <section ref={sectionRef} id="home" className="hero" data-ready={phase !== 'idle'} data-assembled={phase === 'assembled'}>
@@ -41,14 +38,14 @@ export default function HeroSection() {
           <a
             href="#blog"
             className="hero__button hero__button--solid"
-            onClick={(event) => { event.preventDefault(); scrollTo('#blog') }}
+            onClick={(event) => { event.preventDefault(); scrollToSection('#blog') }}
           >
             Read Blog
           </a>
           <a
             href="#skills"
             className="hero__button"
-            onClick={(event) => { event.preventDefault(); scrollTo('#skills') }}
+            onClick={(event) => { event.preventDefault(); scrollToSection('#skills') }}
           >
             Explore Skills
           </a>

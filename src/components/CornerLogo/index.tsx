@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import Vo1dLogo from '../Vo1dLogo'
+import { scrollToSection } from '@/lib/scroll-to'
 
 /** Small wordmark beside the theme toggle; on the home page it appears once the hero is left behind. */
 export default function CornerLogo({ home }: { home: boolean }) {
@@ -29,7 +30,7 @@ export default function CornerLogo({ home }: { home: boolean }) {
       onClick={(event) => {
         if (!home) return
         event.preventDefault()
-        document.querySelector('#home')?.scrollIntoView({ behavior: 'smooth' })
+        scrollToSection('#home')
       }}
     >
       <Vo1dLogo className="block h-3.5 w-auto" />

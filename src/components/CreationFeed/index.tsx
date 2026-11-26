@@ -9,6 +9,7 @@ import { usePublicQuery } from '@/hooks/usePublicQuery'
 import { CreationContent, CreationActions } from './Card'
 import CreationDialog from './Dialog'
 import CategoryScroller from './CategoryScroller'
+import { scrollToSection } from '@/lib/scroll-to'
 import './index.css'
 
 function Masonry({ children }: { children: ReactNode }) {
@@ -90,7 +91,7 @@ function FeedWindow({ children }: { children: ReactNode }) {
         setLimit(PREVIEW_HEIGHT)
         requestAnimationFrame(() => moreButton.current?.focus({ preventScroll: true }))
         const section = viewport.current?.closest('section')
-        if (section && section.getBoundingClientRect().top < 0) section.scrollIntoView({ behavior: 'instant', block: 'start' })
+        if (section && section.getBoundingClientRect().top < 0) scrollToSection(section, { immediate: true })
       }}>Show Less</button>}
     </div>}
   </div>

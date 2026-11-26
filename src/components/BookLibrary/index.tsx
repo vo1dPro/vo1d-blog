@@ -9,6 +9,7 @@ import {
 import { ArrowDownUp, Check, ChevronDown, Search, X } from 'lucide-react'
 import type { Book } from '@/types'
 import { useFlip } from '@/hooks/useFlip'
+import { scrollContainerTo, scrollToSection } from '@/lib/scroll-to'
 import BookReaderDialog from '../BookReaderDialog'
 import './index.css'
 
@@ -162,11 +163,20 @@ export default function BookLibrary({ books }: BookLibraryProps) {
   }
 
   function scrollToBook(bookId: number) {
-    document.getElementById(`book-card-${bookId}`)?.scrollIntoView({
-      behavior: 'smooth',
-      block: 'nearest',
-      inline: 'nearest',
-    })
+    const card = document.getElementById(`book-card-${bookId}`)
+    const content = contentRef.current
+    if (!card || !content) return
+    // Bring the shelf into view on the page, then the book within the shelf.
+    scrollToSection(content, { align: 'nearest' })
+    const cardBox = card.getBoundingClientRect()
+    const contentBox = content.getBoundingClientRect()
+    const padding = Number.parseFloat(getComputedStyle(content).paddingTop) || 0
+    const tallerThanShelf = cardBox.height > contentBox.height - padding * 2
+    if (cardBox.top < contentBox.top + padding || tallerThanShelf) {
+      scrollContainerTo(content, content.scrollTop + cardBox.top - contentBox.top - padding)
+    } else if (cardBox.bottom > contentBox.bottom - padding) {
+      scrollContainerTo(content, content.scrollTop + cardBox.bottom - contentBox.bottom + padding)
+    }
   }
 
   return (
@@ -294,6 +304,7 @@ export default function BookLibrary({ books }: BookLibraryProps) {
                     id={`book-card-${book.id}`}
                     className={`book-library__card${selectedBook?.book.id === book.id ? ' is-reading' : ''}`}
                     key={book.id}
+                    data-flip-key={book.id}
                     aria-label={`打开《${book.title}》的读书心得`}
                     aria-haspopup="dialog"
                     onClick={(event) => {

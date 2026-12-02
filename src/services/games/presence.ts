@@ -1,5 +1,6 @@
 import { ApiError, request } from '../client'
 import type { Game, GameResponse } from './model'
+import { toGame } from './index'
 
 export interface GamePresence {
   source: 'steam'
@@ -37,6 +38,6 @@ export async function getGamePresence(
   }
   return {
     ...value,
-    game: value.game ? { ...value.game, cover: value.game.cover.url } : null,
+    game: value.game ? toGame(value.game) : null,
   }
 }

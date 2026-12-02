@@ -9,6 +9,7 @@ import {
   Volume,
 } from 'lucide-react'
 import type { Game } from '@/types'
+import type { MediaPalette } from '@/services/model'
 import { useSteamPresence } from '@/hooks/useSteamPresence'
 import { useFlip } from '@/hooks/useFlip'
 import DynamicIsland from './DynamicIsland'
@@ -56,14 +57,14 @@ const SCREEN_WIDTH = 389.5
 const SCREEN_HEIGHT = 843.5
 const SCREEN_RADIUS = 55.75
 const DESKTOP_MODELS_QUERY = '(min-width: 761px)'
+// Neutral graphite for covers the server has not sampled yet; a hue here would read as the cover's own.
 const DEFAULT_PALETTE: CoverPalette = {
-  primary: 'rgb(113, 48, 54)',
-  secondary: 'rgb(129, 36, 79)',
-  accent: 'rgb(214, 144, 86)',
-  deep: 'rgb(21, 7, 19)',
-  glow: 'rgba(214, 144, 86, 0.24)',
+  primary: 'rgb(52, 52, 58)',
+  secondary: 'rgb(40, 40, 46)',
+  accent: 'rgb(120, 120, 130)',
+  deep: 'rgb(12, 12, 14)',
+  glow: 'rgba(120, 120, 130, 0.18)',
 }
-const coverPaletteCache = new Map<string, CoverPalette>()
 
 function palettesEqual(left: CoverPalette, right: CoverPalette) {
   return left.primary === right.primary
@@ -208,124 +209,32 @@ function backgroundSafeColor(
   return mixColor(muted, [8, 8, 10], darken)
 }
 
-function rgbToHsl(red: number, green: number, blue: number) {
-  const r = red / 255
-  const g = green / 255
-  const b = blue / 255
-  const max = Math.max(r, g, b)
-  const min = Math.min(r, g, b)
-  const lightness = (max + min) / 2
-
-  if (max === min) {
-    return { hue: 0, saturation: 0, lightness }
-  }
-
-  const delta = max - min
-  const saturation = lightness > 0.5
-    ? delta / (2 - max - min)
-    : delta / (max + min)
-  let hue: number
-
-  if (max === r) hue = ((g - b) / delta + (g < b ? 6 : 0)) / 6
-  else if (max === g) hue = ((b - r) / delta + 2) / 6
-  else hue = ((r - g) / delta + 4) / 6
-
-  return { hue, saturation, lightness }
+function hexToRgb(hex: string): [number, number, number] | null {
+  const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex)
+  if (!match) return null
+  return [Number.parseInt(match[1], 16), Number.parseInt(match[2], 16), Number.parseInt(match[3], 16)]
 }
 
-function extractCoverPalette(src: string) {
-  return new Promise<CoverPalette>((resolve, reject) => {
-    const image = new Image()
-    image.crossOrigin = 'anonymous'
-    image.onload = () => {
-      const canvas = document.createElement('canvas')
-      const size = 36
-      canvas.width = size
-      canvas.height = size
-      const context = canvas.getContext('2d', { willReadFrequently: true })
-      if (!context) {
-        reject(new Error('Canvas is unavailable'))
-        return
-      }
+// The server samples neutral colours at upload; the player only decides how dark and muted they sit.
+function paletteFromCover(cover: MediaPalette | null): CoverPalette {
+  if (!cover) return DEFAULT_PALETTE
+  const dominant = hexToRgb(cover.dominant)
+  const average = hexToRgb(cover.average)
+  const accent = hexToRgb(cover.accent)
+  if (!dominant || !average || !accent) return DEFAULT_PALETTE
 
-      context.drawImage(image, 0, 0, size, size)
-      const pixels = context.getImageData(0, 0, size, size).data
-      const buckets = Array.from({ length: 18 }, () => ({
-        red: 0,
-        green: 0,
-        blue: 0,
-        weight: 0,
-        score: 0,
-      }))
-      let red = 0
-      let green = 0
-      let blue = 0
-      let total = 0
-      let accent: [number, number, number] = [214, 144, 86]
-      let accentScore = 0
+  const primary = backgroundSafeColor(mixColor(dominant, average, 0.28), 0.5, 0.24)
+  const secondary = backgroundSafeColor(mixColor(accent, primary, 0.44), 0.56, 0.34)
+  const accentColor = backgroundSafeColor(accent, 0.34, 0.22)
+  const deep = mixColor(primary, [4, 4, 6], 0.76)
 
-      for (let index = 0; index < pixels.length; index += 4) {
-        const alpha = pixels[index + 3] / 255
-        if (alpha < 0.45) continue
-
-        const r = pixels[index]
-        const g = pixels[index + 1]
-        const b = pixels[index + 2]
-        const { hue, saturation, lightness } = rgbToHsl(r, g, b)
-        const balancedLightness = 1 - Math.abs(lightness - 0.48)
-        const weight = alpha * (0.25 + saturation) * Math.max(0.28, balancedLightness)
-        const bucket = buckets[Math.min(17, Math.floor(hue * buckets.length))]
-
-        red += r * weight
-        green += g * weight
-        blue += b * weight
-        total += weight
-
-        bucket.red += r * weight
-        bucket.green += g * weight
-        bucket.blue += b * weight
-        bucket.weight += weight
-        bucket.score += weight * (0.7 + saturation) * Math.max(0.35, balancedLightness)
-
-        const candidateScore = saturation * Math.max(0, 1 - Math.abs(lightness - 0.5)) * alpha
-        if (candidateScore > accentScore) {
-          accentScore = candidateScore
-          accent = [r, g, b]
-        }
-      }
-
-      if (!total) {
-        resolve(DEFAULT_PALETTE)
-        return
-      }
-
-      const average: [number, number, number] = [red / total, green / total, blue / total]
-      const dominantBucket = buckets.reduce((best, bucket) => (
-        bucket.score > best.score ? bucket : best
-      ), buckets[0])
-      const dominant: [number, number, number] = dominantBucket.weight
-        ? [
-            dominantBucket.red / dominantBucket.weight,
-            dominantBucket.green / dominantBucket.weight,
-            dominantBucket.blue / dominantBucket.weight,
-          ]
-        : average
-      const primary = backgroundSafeColor(mixColor(dominant, average, 0.28), 0.5, 0.24)
-      const secondary = backgroundSafeColor(mixColor(accent, primary, 0.44), 0.56, 0.34)
-      const accentColor = backgroundSafeColor(accent, 0.34, 0.22)
-      const deep = mixColor(primary, [4, 4, 6], 0.76)
-
-      resolve({
-        primary: toRgb(primary),
-        secondary: toRgb(secondary),
-        accent: toRgb(accentColor),
-        deep: toRgb(deep),
-        glow: toRgba(accentColor, 0.22),
-      })
-    }
-    image.onerror = () => reject(new Error(`Unable to load cover: ${src}`))
-    image.src = src
-  })
+  return {
+    primary: toRgb(primary),
+    secondary: toRgb(secondary),
+    accent: toRgb(accentColor),
+    deep: toRgb(deep),
+    glow: toRgba(accentColor, 0.22),
+  }
 }
 
 function CoverTile({ game, compact = false }: { game: Game; compact?: boolean }) {
@@ -465,32 +374,10 @@ export default function GameMusicPlayer({ games: sourceGames }: GameMusicPlayerP
     }, 620)
   }
 
+  const coverPalette = game.coverPalette
   useEffect(() => {
-    if (!game.cover) {
-      applyPalette(DEFAULT_PALETTE)
-      return
-    }
-
-    const cachedPalette = coverPaletteCache.get(game.cover)
-    if (cachedPalette) {
-      applyPalette(cachedPalette)
-      return
-    }
-
-    let isCanceled = false
-    extractCoverPalette(game.cover)
-      .then((nextPalette) => {
-        coverPaletteCache.set(game.cover, nextPalette)
-        if (!isCanceled) applyPalette(nextPalette)
-      })
-      .catch(() => {
-        if (!isCanceled) applyPalette(DEFAULT_PALETTE)
-      })
-
-    return () => {
-      isCanceled = true
-    }
-  }, [game.cover])
+    applyPalette(paletteFromCover(coverPalette))
+  }, [coverPalette])
 
   function selectGame(index: number, event: MouseEvent<HTMLButtonElement>) {
     // Keyboard activation has no pointer gesture and must still work after a drag.

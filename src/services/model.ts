@@ -6,6 +6,13 @@ export interface Page<T> {
   totalPages: number
 }
 
+/** Neutral colours the server samples from an image (#rrggbb); null for assets not yet sampled. */
+export interface MediaPalette {
+  dominant: string
+  average: string
+  accent: string
+}
+
 export interface Media {
   id: number
   url: string
@@ -15,6 +22,7 @@ export interface Media {
   height: number
   altText: string | null
   kind: 'IMAGE' | 'PHOTO_ORIGINAL' | 'PHOTO_THUMBNAIL'
+  palette: MediaPalette | null
   createdAt: string
 }
 

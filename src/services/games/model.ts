@@ -1,4 +1,4 @@
-import type { Media, OrderedContent } from '../model'
+import type { Media, MediaPalette, OrderedContent } from '../model'
 
 interface SteamGame {
   appId: number
@@ -28,4 +28,7 @@ export interface GameResponse extends OrderedContent {
   comment: string | null
 }
 
-export interface Game extends Omit<GameResponse, 'cover'> { cover: string }
+export interface Game extends Omit<GameResponse, 'cover'> {
+  cover: string
+  coverPalette: MediaPalette | null
+}

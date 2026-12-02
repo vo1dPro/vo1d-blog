@@ -1,4 +1,7 @@
 /* X-style post anatomy; measured masonry preserves natural content heights. */
+/* X's own secondary text gray per theme (x.com: #666 light, #999 dark); #1d9bf0 is X's brand blue in both. */
+:root { --creation-x-muted:#666666; }
+.dark { --creation-x-muted:#999999; }
 .creation-section { padding:96px 24px; max-width:1240px; margin:auto; }
 .creation-grid { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); column-gap:16px; align-items:start; }
 .creation-masonry { grid-auto-rows:1px; grid-auto-flow:row; }
@@ -35,7 +38,7 @@
 .creation-identity { display:flex; flex-wrap:wrap; align-items:center; min-width:0; gap:0 4px; line-height:20px; }
 .creation-name { display:flex; gap:3px; align-items:center; font-size:15px; font-weight:700; overflow-wrap:anywhere; }
 .creation-verified { width:18px; height:18px; color:#1d9bf0; flex-shrink:0; }
-.creation-handle,.creation-time { font-size:14px; color:#71767b; white-space:nowrap; }
+.creation-handle,.creation-time { font-size:14px; color:var(--creation-x-muted); white-space:nowrap; }
 .creation-handle { max-width:100%; overflow:hidden; text-overflow:ellipsis; }
 .creation-x { height:17px; width:17px; flex-shrink:0; margin-top:2px; color:var(--foreground); }
 .creation-platform-word { font-size:11px; color:var(--muted-foreground); white-space:nowrap; }
@@ -89,7 +92,7 @@
 .creation-quote .creation-avatar { width:28px; height:28px; }
 .creation-quote p { font-size:14px; white-space:pre-wrap; overflow-wrap:anywhere; }
 .creation-actions-wrap { margin:12px 0 0 48px; min-width:0; }
-.creation-actions { display:flex; align-items:center; justify-content:space-between; gap:8px; color:#71767b; }
+.creation-actions { display:flex; align-items:center; justify-content:space-between; gap:8px; color:var(--creation-x-muted); }
 .creation-stat { display:inline-flex; align-items:center; gap:5px; min-width:0; font-size:12px; line-height:18px; }
 .creation-stat svg { flex-shrink:0; }
 .creation-share { display:grid; place-items:center; flex-shrink:0; border:0; background:transparent; color:inherit; padding:5px; margin:-5px; border-radius:50%; }

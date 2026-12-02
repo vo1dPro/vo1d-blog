@@ -793,7 +793,8 @@
   grid-template-columns: 1fr 1fr;
   align-items: center;
   margin-top: 10px;
-  color: rgba(255, 255, 255, 0.38);
+  /* Apple Music systemSecondary-onDark */
+  color: rgba(255, 255, 255, 0.55);
   font-size: 12px;
   font-weight: 400;
 }

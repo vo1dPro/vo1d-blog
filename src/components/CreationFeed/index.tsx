@@ -113,24 +113,28 @@ export default function CreationFeed() {
   const feedLayout = useRef<HTMLDivElement>(null)
   const filterTransition = useRef<ViewTransition | null>(null)
   const filterRevision = useRef(0)
-  useEffect(() => () => {
-    filterRevision.current += 1
-    filterTransition.current?.skipTransition()
-    document.documentElement.classList.remove('creation-filter-transition')
+  useEffect(() => {
+    const element = feedLayout.current
+    return () => {
+      filterRevision.current += 1
+      filterTransition.current?.skipTransition()
+      document.documentElement.classList.remove('creation-filter-transition')
+      if (element) element.style.minHeight = ''
+    }
   }, [])
   const changeCategory = (id: string) => {
     if (id === category && !filterTransition.current) return
     const element = feedLayout.current
-    // Keep the sticky boundary and downstream scroll anchors stable when a
-    // long/expanded feed is replaced by a short or empty category.
-    if (element) element.style.minHeight = `${element.getBoundingClientRect().height}px`
     const revision = ++filterRevision.current
     filterTransition.current?.skipTransition()
     if (reducedMotion || !document.startViewTransition) {
       document.documentElement.classList.remove('creation-filter-transition')
+      if (element) element.style.minHeight = ''
       setCategory(id)
       return
     }
+    // Keep the sticky boundary stable during the view transition, then release it once settled.
+    if (element) element.style.minHeight = `${element.getBoundingClientRect().height}px`
     // Browser snapshots preserve each card's old/new geometry even though the
     // filtered masonry remounts. Only cards participate, not the page or wheel.
     document.documentElement.classList.add('creation-filter-transition')
@@ -149,6 +153,7 @@ export default function CreationFeed() {
       if (revision !== filterRevision.current) return
       filterTransition.current = null
       document.documentElement.classList.remove('creation-filter-transition')
+      if (element) element.style.minHeight = ''
       if (keepCategoryFocus && (document.activeElement === document.body || categoryNav?.contains(document.activeElement))) {
         categoryNav?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true })
       }

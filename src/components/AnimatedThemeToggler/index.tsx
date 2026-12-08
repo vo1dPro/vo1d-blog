@@ -110,8 +110,12 @@ export function AnimatedThemeToggler({
   ...props
 }: AnimatedThemeTogglerProps) {
   const [isDark, setIsDark] = useState(() => {
-    const saved = localStorage.getItem("theme")
-    return saved ? saved === "dark" : true
+    try {
+      const saved = localStorage.getItem("theme")
+      return saved ? saved === "dark" : true
+    } catch {
+      return !document.documentElement.classList.contains("light")
+    }
   })
   const buttonRef = useRef<HTMLButtonElement>(null)
 
@@ -148,7 +152,11 @@ export function AnimatedThemeToggler({
       document.documentElement.classList.toggle("dark", newIsDark)
       document.documentElement.classList.toggle("light", !newIsDark)
       setIsDark(newIsDark)
-      localStorage.setItem("theme", newIsDark ? "dark" : "light")
+      try {
+        localStorage.setItem("theme", newIsDark ? "dark" : "light")
+      } catch {
+        // Ignore storage errors in restricted browsing contexts.
+      }
     }
 
     if (typeof document.startViewTransition !== "function") {

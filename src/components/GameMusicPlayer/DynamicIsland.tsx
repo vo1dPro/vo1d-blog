@@ -13,6 +13,8 @@ import "./island.css";
 interface DynamicIslandProps {
   game: Game | null;
   totalGameHours: number;
+  liked?: boolean;
+  onToggleLike?: () => void;
 }
 const HOLD_MS = 500;
 
@@ -40,13 +42,20 @@ function SuppliedIcon({
 export default function DynamicIsland({
   game,
   totalGameHours,
+  liked: controlledLiked,
+  onToggleLike,
 }: DynamicIslandProps) {
   const reduceMotion = useReducedMotion();
   const controls = useAnimationControls();
   const [expandedGameId, setExpandedGameId] = useState<number | null>(null);
   const expanded = game !== null && expandedGameId === game.id;
-  const [liked, setLiked] = useState(false);
-  const [coverFailed, setCoverFailed] = useState(false);
+  const [localLikedIds, setLocalLikedIds] = useState<Set<number>>(new Set());
+  const liked =
+    controlledLiked ?? (game !== null && localLikedIds.has(game.id));
+  const [failedCoverKey, setFailedCoverKey] = useState<string | null>(null);
+  const currentCoverKey = game?.cover ? `${game.id}:${game.cover}` : null;
+  const coverFailed =
+    currentCoverKey !== null && failedCoverKey === currentCoverKey;
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -254,7 +263,7 @@ export default function DynamicIsland({
                           src={game.cover}
                           alt=""
                           draggable={false}
-                          onError={() => setCoverFailed(true)}
+                          onError={() => setFailedCoverKey(currentCoverKey)}
                         />
                       ) : (
                         <SuppliedIcon name={controllerIcon} />
@@ -291,7 +300,7 @@ export default function DynamicIsland({
                             src={game.cover}
                             alt={`${game.title} 封面`}
                             draggable={false}
-                            onError={() => setCoverFailed(true)}
+                            onError={() => setFailedCoverKey(currentCoverKey)}
                           />
                         ) : (
                           <SuppliedIcon name={controllerIcon} />
@@ -344,7 +353,18 @@ export default function DynamicIsland({
                         className={`island-favorite ${liked ? "is-liked" : ""}`}
                         aria-label="收藏正在玩的游戏"
                         aria-pressed={liked}
-                        onClick={() => setLiked((value) => !value)}
+                        onClick={() => {
+                          if (onToggleLike) {
+                            onToggleLike();
+                            return;
+                          }
+                          setLocalLikedIds((current) => {
+                            const next = new Set(current);
+                            if (next.has(game.id)) next.delete(game.id);
+                            else next.add(game.id);
+                            return next;
+                          });
+                        }}
                       >
                         <Star
                           size={23}

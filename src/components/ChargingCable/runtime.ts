@@ -10,15 +10,29 @@ interface Options {
 }
 type State = 'idle' | 'dragging' | 'connected'
 
-function disposeModel(...roots: THREE.Object3D[]) {
-  const geometries = new Set<THREE.BufferGeometry>(), materials = new Set<THREE.Material>()
+function collectResources(roots: THREE.Object3D[]) {
+  const geometries = new Set<THREE.BufferGeometry>()
+  const materials = new Set<THREE.Material>()
+  const textures = new Set<THREE.Texture>()
   roots.forEach(root => root.traverse(object => {
     if (!(object instanceof THREE.Mesh)) return
     geometries.add(object.geometry)
-    for (const material of Array.isArray(object.material) ? object.material : [object.material]) materials.add(material)
+    for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+      materials.add(material)
+      for (const value of Object.values(material)) {
+        if (value instanceof THREE.Texture) textures.add(value)
+      }
+    }
   }))
-  geometries.forEach(geometry => geometry.dispose())
-  materials.forEach(material => material.dispose())
+  return { geometries, materials, textures }
+}
+
+function disposeModel(roots: THREE.Object3D[], keep: THREE.Object3D[] = []) {
+  const target = collectResources(roots)
+  const kept = keep.length ? collectResources(keep) : null
+  target.geometries.forEach(geometry => { if (!kept?.geometries.has(geometry)) geometry.dispose() })
+  target.textures.forEach(texture => { if (!kept?.textures.has(texture)) texture.dispose() })
+  target.materials.forEach(material => { if (!kept?.materials.has(material)) material.dispose() })
 }
 
 export function mountCable({ phone, port, layer, canvas, grab, onChargingChange, onStatus }: Options) {
@@ -43,7 +57,7 @@ export function mountCable({ phone, port, layer, canvas, grab, onChargingChange,
   const clipping = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0)
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   const events = new AbortController()
-  let disposed = false, loaded = false, source: THREE.Object3D | undefined
+  let disposed = false, loaded = false, clippedConnected: boolean | null = null
   let width = innerWidth, height = innerHeight, state: State = 'idle'
   const dock = () => {
     const rect = phone.getBoundingClientRect()
@@ -108,6 +122,7 @@ export function mountCable({ phone, port, layer, canvas, grab, onChargingChange,
     }
     previousDock = currentDock
     const desired = state === 'connected' ? target() : currentDock
+    const targetMoved = Math.hypot(desired.x - point.x, desired.y - point.y) > .05
     if (state !== 'dragging') {
       if (reduced.matches || state === 'connected') { point = desired; velocity = { x: 0, y: 0 } }
       else for (const axis of ['x', 'y'] as const) { velocity[axis] += (desired[axis] - point[axis]) * 180 * dt - velocity[axis] * 25 * dt; point[axis] += velocity[axis] * dt }
@@ -117,9 +132,13 @@ export function mountCable({ phone, port, layer, canvas, grab, onChargingChange,
     angle = reduced.matches || state === 'connected' ? wantAngle : THREE.MathUtils.lerp(angle, wantAngle, 1 - Math.exp(-14 * dt))
     connector.position.copy(world(point.x, point.y)); connector.rotation.set(.22, .08, angle)
     clipping.constant = height / 2 - (target().y - insertionOffset)
-    connector.traverse(object => {
-      if (object instanceof THREE.Mesh) for (const mat of Array.isArray(object.material) ? object.material : [object.material]) mat.clippingPlanes = state === 'connected' ? [clipping] : []
-    })
+    const isConnected = state === 'connected'
+    if (clippedConnected !== isConnected) {
+      clippedConnected = isConnected
+      connector.traverse(object => {
+        if (object instanceof THREE.Mesh) for (const mat of Array.isArray(object.material) ? object.material : [object.material]) mat.clippingPlanes = isConnected ? [clipping] : []
+      })
+    }
     connector.updateMatrixWorld(true)
     const tail = connector.localToWorld(new THREE.Vector3(0, -28, 0))
     const backward = new THREE.Vector3(0, -1, 0).transformDirection(connector.matrixWorld)
@@ -147,7 +166,7 @@ export function mountCable({ phone, port, layer, canvas, grab, onChargingChange,
     // Keep a generous hit area inside the right edge while the connector is hidden.
     grab.style.left = `${Math.min(point.x - 32, width - 48)}px`; grab.style.top = `${point.y - 40}px`
     renderer.render(scene, camera)
-    if (state === 'connected' || state === 'dragging' || Math.hypot(desired.x - point.x, desired.y - point.y) > .05 || Math.hypot(velocity.x, velocity.y) > .1 || Math.abs(angle - wantAngle) > .001 || Math.abs(sag - desiredSag) > .05) frame = requestAnimationFrame(tick)
+    if (state === 'dragging' || targetMoved || Math.hypot(desired.x - point.x, desired.y - point.y) > .05 || Math.hypot(velocity.x, velocity.y) > .1 || Math.abs(angle - wantAngle) > .001 || Math.abs(sag - desiredSag) > .05) frame = requestAnimationFrame(tick)
   }
   grab.addEventListener('pointerdown', e => {
     if (pointer !== null || e.button !== 0) return
@@ -161,7 +180,7 @@ export function mountCable({ phone, port, layer, canvas, grab, onChargingChange,
     velocity = { x: THREE.MathUtils.clamp((next.x - point.x) / dt, -1000, 1000), y: THREE.MathUtils.clamp((next.y - point.y) / dt, -1000, 1000) }
     point = next; lastMove = now; wake()
   }, { signal: events.signal })
-  grab.addEventListener('pointerup', e => { if (e.pointerId !== pointer) return; pointer = null; setState(distance() < 48 ? 'connected' : 'idle'); grab.releasePointerCapture(e.pointerId) }, { signal: events.signal })
+  grab.addEventListener('pointerup', e => { if (e.pointerId !== pointer) return; pointer = null; setState(distance() < 48 ? 'connected' : 'idle'); if (grab.hasPointerCapture(e.pointerId)) grab.releasePointerCapture(e.pointerId) }, { signal: events.signal })
   grab.addEventListener('pointercancel', cancel, { signal: events.signal })
   grab.addEventListener('lostpointercapture', () => { if (pointer !== null) cancel() }, { signal: events.signal })
   grab.addEventListener('keydown', e => {
@@ -175,18 +194,18 @@ export function mountCable({ phone, port, layer, canvas, grab, onChargingChange,
   const observer = new ResizeObserver(sync); observer.observe(phone)
   resize()
   void new GLTFLoader().loadAsync('/models/usb-c-cable.glb').then(asset => {
-    if (disposed) { disposeModel(asset.scene); return }
-    source = asset.scene
-    const extracted = source.getObjectByName('Cube036_4') ?? source.getObjectByName('Cube.036_4')
-    if (!extracted) throw new Error('Missing connector assembly')
+    if (disposed) { disposeModel([asset.scene]); return }
+    const extracted = asset.scene.getObjectByName('Cube036_4') ?? asset.scene.getObjectByName('Cube.036_4')
+    if (!extracted) { disposeModel([asset.scene]); throw new Error('Missing connector assembly') }
     extracted.position.set(0, 0, 0); extracted.quaternion.identity(); extracted.scale.setScalar(180); extracted.rotation.set(Math.PI / 2, 0, 0)
     const orientation = new THREE.Group(); orientation.rotation.z = Math.PI / 2; orientation.add(extracted); connector.add(orientation)
+    disposeModel([asset.scene], [connector])
     loaded = true; grab.disabled = false; layer.dataset.loaded = 'true'; sync()
   }).catch(() => { if (!disposed) { layer.hidden = true; onStatus('充电线模型暂时无法加载，请刷新重试。') } })
   return () => {
     disposed = true; events.abort(); observer.disconnect(); cancelAnimationFrame(frame)
     layer.hidden = true
-    disposeModel(...(source ? [source, connector] : [connector]))
+    disposeModel([connector])
     cable.geometry.dispose(); material.dispose(); environment.dispose(); renderer.dispose()
   }
 }

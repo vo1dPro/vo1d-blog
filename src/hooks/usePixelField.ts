@@ -161,6 +161,13 @@ export function usePixelField({ text, sectionRef, canvasRef, anchorRef }: PixelF
       height = Math.round(bounds.height * dpr)
       if (canvas.width !== width) canvas.width = width
       if (canvas.height !== height) canvas.height = height
+      if (width <= 0 || height <= 0) {
+        cols = 0
+        rows = 0
+        hover = new Float32Array(0)
+        wave = new Float32Array(0)
+        return
+      }
 
       cell = Math.max(2, Math.floor((box.width * dpr) / LOGO_COLS))
       originX = Math.round((box.left - bounds.left) * dpr + (box.width * dpr - cell * LOGO_COLS) / 2)
@@ -188,6 +195,10 @@ export function usePixelField({ text, sectionRef, canvasRef, anchorRef }: PixelF
     const render = (now: number) => {
       frame = 0
       syncLayout()
+      if (width <= 0 || height <= 0 || backdrop.width <= 0 || backdrop.height <= 0) {
+        if (visible) frame = requestAnimationFrame(render)
+        return
+      }
       const dt = Math.min(0.033, last ? (now - last) / 1000 : 0.016)
       last = now
 
@@ -274,7 +285,9 @@ export function usePixelField({ text, sectionRef, canvasRef, anchorRef }: PixelF
       // Wordmark pixels: spring home, flee the pointer, ride ripples, dissolve on scroll.
       if (startedAt >= 0) {
         const elapsed = (now - startedAt) / 1000
-        const scroll = Math.min(1, Math.max(0, -section.getBoundingClientRect().top / (section.offsetHeight * 0.85)))
+        const scroll = section.offsetHeight > 0
+          ? Math.min(1, Math.max(0, -section.getBoundingClientRect().top / (section.offsetHeight * 0.85)))
+          : 0
         const drift = scroll * scroll * 46 * cell
         const repelRadius = REPEL_RADIUS * cell
         const repelForce = SPRING * 3.4 * cell
@@ -365,12 +378,14 @@ export function usePixelField({ text, sectionRef, canvasRef, anchorRef }: PixelF
 
     const toCanvas = (event: PointerEvent) => {
       const bounds = section.getBoundingClientRect()
+      if (bounds.width <= 0 || width <= 0) return null
       const scale = width / bounds.width
       return { x: (event.clientX - bounds.left) * scale, y: (event.clientY - bounds.top) * scale }
     }
 
     const handleMove = (event: PointerEvent) => {
       const point = toCanvas(event)
+      if (!point) return
       pointer.x = point.x
       pointer.y = point.y
       pointer.active = true
@@ -378,6 +393,7 @@ export function usePixelField({ text, sectionRef, canvasRef, anchorRef }: PixelF
     const handleLeave = () => { pointer.active = false }
     const handleDown = (event: PointerEvent) => {
       const point = toCanvas(event)
+      if (!point) return
       if (ripples.length >= 6) ripples.shift()
       ripples.push({ ...point, startedAt: performance.now() })
       if (event.pointerType === 'touch') handleMove(event)

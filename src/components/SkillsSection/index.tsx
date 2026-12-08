@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import IconCloud from '../IconCloud'
 import { TextAnimate } from '../TextAnimate'
 import { getSkills } from '@/services/skills'
@@ -11,13 +11,26 @@ function readDarkTheme() {
   const root = document.documentElement
   if (root.classList.contains('dark')) return true
   if (root.classList.contains('light')) return false
-  return localStorage.getItem('theme') !== 'light'
+  try {
+    return localStorage.getItem('theme') !== 'light'
+  } catch {
+    return true
+  }
 }
 
 export default function SkillsSection() {
   const [isDarkTheme, setIsDarkTheme] = useState(readDarkTheme)
   const skills = usePublicQuery(getSkills)
   const { profile } = useSiteContent()
+  const skillItems = skills.status === 'success' ? skills.data : null
+  const skillImages = useMemo(
+    () =>
+      (skillItems ?? []).flatMap(skill => {
+        const icon = isDarkTheme ? skill.darkIcon ?? skill.icon : skill.icon ?? skill.darkIcon
+        return icon ? [icon.url] : []
+      }),
+    [skillItems, isDarkTheme],
+  )
 
   useEffect(() => {
     const root = document.documentElement
@@ -39,11 +52,8 @@ export default function SkillsSection() {
         <SectionTitle index="01" title="Skills" />
         <div className="grid items-center gap-10 md:grid-cols-2 lg:gap-16">
           <div className="flex justify-center">
-            <QueryContent query={skills} label="skills" isEmpty={items => items.length === 0}>{items => <IconCloud
-              images={items.flatMap(skill => {
-                const icon = isDarkTheme ? skill.darkIcon ?? skill.icon : skill.icon ?? skill.darkIcon
-                return icon ? [icon.url] : []
-              })}
+            <QueryContent query={skills} label="skills" isEmpty={items => items.length === 0}>{() => <IconCloud
+              images={skillImages}
               showControl={false}
               autoRotateDuration={5000}
               className="max-w-[440px] sm:max-w-[480px]"

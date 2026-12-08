@@ -29,6 +29,7 @@ type Placement = 'top' | 'bottom'
 let current: Target | null = null
 let previewElement: HTMLElement | null = null
 let openTimer: ReturnType<typeof setTimeout> | null = null
+let pendingOpenAnchor: HTMLAnchorElement | null = null
 let closeTimer: ReturnType<typeof setTimeout> | null = null
 let closedAt = 0
 const listeners = new Set<() => void>()
@@ -49,6 +50,7 @@ function subscribe(listener: () => void) {
 function clearOpenTimer() {
   if (openTimer !== null) clearTimeout(openTimer)
   openTimer = null
+  pendingOpenAnchor = null
 }
 
 function keepPreview() {
@@ -63,8 +65,11 @@ function showPreview(target: Target, delay = OPEN_DELAY) {
     setTarget(target)
     return
   }
+  pendingOpenAnchor = target.anchor
   openTimer = setTimeout(() => {
     openTimer = null
+    pendingOpenAnchor = null
+    if (!target.anchor.isConnected) return
     setTarget(target)
   }, delay)
 }
@@ -129,11 +134,16 @@ export function SocialLinkPreview({ children, className, href, name }: SocialLin
   )
 
   // An icon that unmounts (the menu closing, say) takes its preview with it.
-  useEffect(() => () => {
-    if (current && current.anchor === anchorRef.current) {
-      clearOpenTimer()
-      keepPreview()
-      setTarget(null)
+  useEffect(() => {
+    const anchor = anchorRef.current
+    return () => {
+      if (!anchor) return
+      if (pendingOpenAnchor === anchor) clearOpenTimer()
+      if (current && current.anchor === anchor) {
+        clearOpenTimer()
+        keepPreview()
+        setTarget(null)
+      }
     }
   }, [])
 

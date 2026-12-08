@@ -172,7 +172,7 @@ function formatStatusTime(date: Date) {
 }
 
 function formatPlatform(game: Game) {
-  return game.platform ?? 'undefined'
+  return game.platform || '发行商未知'
 }
 
 function clampColor(value: number) {
@@ -273,7 +273,7 @@ export default function GameMusicPlayer({ games: sourceGames }: GameMusicPlayerP
   }, [])
   const [statusDate, setStatusDate] = useState(() => new Date())
   const [activePalette, setActivePalette] = useState<CoverPalette>(DEFAULT_PALETTE)
-  const [previousPalette, setPreviousPalette] = useState<CoverPalette | null>(null)
+  const [previousPalette, setPreviousPalette] = useState<{ palette: CoverPalette; key: number } | null>(null)
   const [shouldRenderModels, setShouldRenderModels] = useState(() =>
     window.matchMedia(DESKTOP_MODELS_QUERY).matches,
   )
@@ -284,17 +284,19 @@ export default function GameMusicPlayer({ games: sourceGames }: GameMusicPlayerP
   const showcaseRef = useRef<HTMLDivElement | null>(null)
   const activePaletteRef = useRef(DEFAULT_PALETTE)
   const paletteFadeTimerRef = useRef<number | null>(null)
+  const paletteFadeSeqRef = useRef(0)
 
-  const game = games[currentIndex]
-  const libraryDrag = useLibraryDragScroll(playerScale, screenAwake && mode === 'list', game.id)
+  const safeIndex = games.length > 0 ? Math.min(currentIndex, games.length - 1) : 0
+  const game = games[safeIndex] ?? null
+  const libraryDrag = useLibraryDragScroll(playerScale, screenAwake && mode === 'list', game?.id ?? -1)
   const libraryListRef = useRef<HTMLDivElement | null>(null)
-  const isLiked = likedIds.has(game.id)
+  const isLiked = game !== null && likedIds.has(game.id)
   const statusTime = formatStatusTime(statusDate)
   const libraryGames = useMemo(
     () => games
       .map((item, index) => ({ item, index }))
-      .filter(({ index }) => index !== currentIndex),
-    [currentIndex, games],
+      .filter(({ index }) => index !== safeIndex),
+    [safeIndex, games],
   )
   // Picking a game takes its row out and puts the previous one back; the rest slide over.
   const captureLibrary = useFlip(libraryListRef, libraryGames.map(({ item }) => item.id).join())
@@ -304,9 +306,9 @@ export default function GameMusicPlayer({ games: sourceGames }: GameMusicPlayerP
   )
 
   const progress = useMemo(() => {
-    if (!totalGameHours) return 0
+    if (!totalGameHours || !game) return 0
     return Math.min(100, Math.round((game.playtimeHours / totalGameHours) * 100))
-  }, [game.playtimeHours, totalGameHours])
+  }, [game, totalGameHours])
 
   useLayoutEffect(() => {
     const frame = phoneFrameRef.current
@@ -366,7 +368,8 @@ export default function GameMusicPlayer({ games: sourceGames }: GameMusicPlayerP
     }
 
     activePaletteRef.current = nextPalette
-    setPreviousPalette(currentPalette)
+    paletteFadeSeqRef.current += 1
+    setPreviousPalette({ palette: currentPalette, key: paletteFadeSeqRef.current })
     setActivePalette(nextPalette)
     paletteFadeTimerRef.current = window.setTimeout(() => {
       setPreviousPalette(null)
@@ -374,7 +377,7 @@ export default function GameMusicPlayer({ games: sourceGames }: GameMusicPlayerP
     }, 620)
   }
 
-  const coverPalette = game.coverPalette
+  const coverPalette = game?.coverPalette ?? null
   useEffect(() => {
     applyPalette(paletteFromCover(coverPalette))
   }, [coverPalette])
@@ -388,30 +391,39 @@ export default function GameMusicPlayer({ games: sourceGames }: GameMusicPlayerP
   }
 
   function nextGame() {
+    if (!games.length) return
     captureLibrary()
-    setCurrentIndex((index) => (index + 1) % games.length)
+    setCurrentIndex((index) => (Math.min(index, games.length - 1) + 1) % games.length)
   }
 
   function prevGame() {
+    if (!games.length) return
     captureLibrary()
-    setCurrentIndex((index) => (index - 1 + games.length) % games.length)
+    setCurrentIndex((index) => (Math.min(index, games.length - 1) - 1 + games.length) % games.length)
+  }
+
+  function toggleLikeById(id: number) {
+    setLikedIds((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
   }
 
   function toggleLike() {
-    setLikedIds((current) => {
-      const next = new Set(current)
-      if (next.has(game.id)) next.delete(game.id)
-      else next.add(game.id)
-      return next
-    })
+    if (!game) return
+    toggleLikeById(game.id)
   }
 
   function toggleMode(nextMode: PlayerMode) {
     setMode((current) => current === nextMode ? 'cover' : nextMode)
   }
 
+  if (!game) return null
+
   const paletteStyle = paletteToStyle(activePalette)
-  const previousPaletteStyle = previousPalette ? paletteToStyle(previousPalette) : undefined
+  const previousPaletteStyle = previousPalette ? paletteToStyle(previousPalette.palette) : undefined
 
   return (
     <div id="games" ref={showcaseRef} className="game-showcase" aria-label="Game collection display">
@@ -439,10 +451,17 @@ export default function GameMusicPlayer({ games: sourceGames }: GameMusicPlayerP
                 key={screenAwake ? 'on' : 'off'}
                 game={screenAwake ? playingGame : null}
                 totalGameHours={totalGameHours}
+                liked={playingGame !== null && likedIds.has(playingGame.id)}
+                onToggleLike={playingGame ? () => toggleLikeById(playingGame.id) : undefined}
               />
               <div className="game-bg-layer game-bg-layer-current" style={paletteStyle} aria-hidden="true" />
-              {previousPaletteStyle && (
-                <div className="game-bg-layer game-bg-layer-previous" style={previousPaletteStyle} aria-hidden="true" />
+              {previousPalette && previousPaletteStyle && (
+                <div
+                  key={previousPalette.key}
+                  className="game-bg-layer game-bg-layer-previous"
+                  style={previousPaletteStyle}
+                  aria-hidden="true"
+                />
               )}
               <div className="game-player-noise" aria-hidden="true" />
 

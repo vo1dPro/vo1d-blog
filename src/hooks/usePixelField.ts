@@ -117,7 +117,7 @@ export function usePixelField({ text, sectionRef, canvasRef, anchorRef }: PixelF
     let hover = new Float32Array(0)
     let wave = new Float32Array(0)
     let foreground = '#fff'
-    let accent = '#0a84ff'
+    let rippleColor = '#888'
     let boxKey = ''
     let startedAt = -1
     let last = 0
@@ -127,7 +127,7 @@ export function usePixelField({ text, sectionRef, canvasRef, anchorRef }: PixelF
     const readColors = () => {
       const styles = getComputedStyle(document.documentElement)
       foreground = styles.getPropertyValue('--foreground').trim() || foreground
-      accent = styles.getPropertyValue('--primary').trim() || accent
+      rippleColor = styles.getPropertyValue('--muted-foreground').trim() || rippleColor
     }
 
     const drawBackdrop = () => {
@@ -262,7 +262,7 @@ export function usePixelField({ text, sectionRef, canvasRef, anchorRef }: PixelF
         context.globalAlpha = energy * 0.5
         context.fillRect(gridX + (index % cols) * cell + inset, gridY + Math.floor(index / cols) * cell + inset, cell - inset, cell - inset)
       }
-      context.fillStyle = accent
+      context.fillStyle = rippleColor
       for (let index = 0; index < wave.length; index++) {
         const energy = wave[index]
         if (energy < 0.012) continue

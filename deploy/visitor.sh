@@ -29,14 +29,21 @@ if [[ -n "$previous" ]]; then
   git --git-dir="$repo" merge-base --is-ancestor "$previous" "$target"
 fi
 
+ref=refs/heads/deploy-build
+artifact=$(git ls-remote "$remote" "$ref" | cut -f1)
+if [[ -z "$artifact" || "$artifact" != "$(git ls-remote "$upstream" "$ref" | cut -f1)" ]]; then
+  echo "Waiting for build of $target"
+  exit 0
+fi
+git --git-dir="$repo" fetch --no-tags "$remote" "$ref:$ref"
+[[ "$(git --git-dir="$repo" rev-parse "$ref")" == "$artifact" ]]
+[[ "$(git --git-dir="$repo" show "$artifact:SOURCE_REVISION")" == "$target" ]] || exit 0
+exec 8</usr/local/lib/vo1d-visitor
+flock -w 600 8
 work=$(mktemp -d "$state/build.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
-git --git-dir="$repo" archive "$target" | tar -x -C "$work"
-(
-  cd "$work"
-  pnpm install --frozen-lockfile --prefer-offline --ignore-scripts
-  VITE_API_BASE_URL=https://api.xvo1d.net pnpm run build
-)
+git --git-dir="$repo" archive "$artifact" dist | tar -x -C "$work"
+echo "Fetched build $artifact for $target from Gitee"
 dist="$work/dist"
 test -s "$dist/index.html"
 grep -q '/assets/index-' "$dist/index.html"

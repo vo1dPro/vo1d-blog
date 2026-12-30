@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import IconCloud from '../IconCloud'
+import CodeActivity from '../CodeActivity'
 import { TextAnimate } from '../TextAnimate'
 import { getSkills } from '@/services/skills'
 import { usePublicQuery } from '@/hooks/usePublicQuery'
@@ -65,6 +66,7 @@ export default function SkillsSection() {
           </div>
         </div>
 
+        <CodeActivity dark={isDarkTheme} />
         <div className="sr-only">
           <ul aria-label="Technology list">
             {skills.status === 'success' && skills.data.map((icon) => (

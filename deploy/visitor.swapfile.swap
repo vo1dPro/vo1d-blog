@@ -1,0 +1,8 @@
+[Unit]
+Description=Extra swap for visitor builds
+
+[Swap]
+What=/visitor.swapfile
+
+[Install]
+WantedBy=swap.target

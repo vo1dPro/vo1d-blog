@@ -2,7 +2,7 @@
 set -euo pipefail
 export GIT_TERMINAL_PROMPT=0
 source "$(dirname "$0")/read-remote.sh"
-github=https://github.com/vo1dPro/vo1d-blog.git
+github=https://github.com/xVO1D/vo1d-blog.git
 gitee=https://gitee.com/Y1yesh1san/vo1d-blog.git
 push_url=git@gitee.com:Y1yesh1san/vo1d-blog.git
 cd /var/lib/vo1d-sync/github.git

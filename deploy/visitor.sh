@@ -21,7 +21,7 @@ previous=$(cat deployed 2>/dev/null || true)
 [[ "$previous" != "$target" ]] || exit 0
 
 # Only publish the same commit as GitHub main, using source fetched from Gitee.
-upstream=https://github.com/vo1dPro/vo1d-blog.git
+upstream=https://github.com/xVO1D/vo1d-blog.git
 [[ "$(head_of "$upstream")" == "$target" ]] || { echo 'Branch heads differ' >&2; exit 1; }
 [[ -d "$repo" ]] || git init --bare "$repo"
 remote_read --git-dir="$repo" fetch --no-tags "$remote" refs/heads/main:refs/heads/main

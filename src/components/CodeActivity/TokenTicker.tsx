@@ -2,9 +2,11 @@ import { useEffect, useRef } from 'react'
 
 const format = new Intl.NumberFormat('en-US').format
 const durationMs = 5200
+const otherAiTokens = 100_001_084
 // Start from rest, build speed through the first third, then ease out to the exact total.
 const curve = (t: number) => 1 - (1 - t) ** 3 * (1 + 3 * t)
-export default function TokenTicker({ total }: { total: number | null | undefined }) {
+export default function TokenTicker({ total: codexTokens }: { total: number | null | undefined }) {
+  const total = codexTokens == null ? codexTokens : codexTokens + otherAiTokens
   const played = useRef(false)
   const number = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -47,7 +49,7 @@ export default function TokenTicker({ total }: { total: number | null | undefine
   }, [total])
   if (total === null) return <span className="token-total">Token 用量暂不可用</span>
   return (
-    <span className="token-total" title="Codex 账号累计 Token 消耗量">
+    <span className="token-total" title="Codex 和其他 AI 的累计 Token 消耗量">
       <span className="type-prefix">累计</span>{' '}
       <span className="token-digits">
         <strong ref={number} aria-hidden="true" data-total={total}>
